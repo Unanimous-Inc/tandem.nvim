@@ -11,6 +11,9 @@ semicolons and types.
 
 ![status](https://img.shields.io/badge/status-v0.1.0-blue)
 
+**Docs status:** documents the plugin against Tandem 4.12.1 and
+tandem-treesitter, checked at `02fd44a`.
+
 ## Install
 
 The parser has to be compiled for Neovim once. Two ways: let the plugin's own
@@ -26,7 +29,8 @@ cd tandem.nvim && ./scripts/install.fish --treesitter ../tandem-treesitter
 
 `scripts/install.fish` is a fish script (`#!/usr/bin/env fish`); on a shell
 without fish, `fish ./scripts/install.fish` or do what it does by hand — it is
-four `mkdir`s, six symlinks and one `cc`.
+one `mkdir`, eight symlinks (six into the Neovim `site` tree, plus `tdm-fmt`
+and `tdm-lsp` into `~/.local/bin`) and one `cc`.
 
 It puts the plugin where Neovim reads `runtimepath` (`$XDG_DATA_HOME/nvim/site`
 by default), builds `parser/tandem.so` from the grammar with `cc`, and links
