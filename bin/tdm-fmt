@@ -1,0 +1,43 @@
+#!/usr/bin/env fish
+# tdm-fmt: read Tandem source on stdin, write the canonical layout on stdout.
+#
+# This is the shape an editor wants from a formatter (`formatprg` in Neovim,
+# `formatter.external` in Zed). `tandem fmt` itself takes a path and rewrites
+# the file in place, so this adapter copies stdin to a scratch file, asks the
+# formatter for it, and prints the result.
+#
+# Once `tandem fmt` reads stdin and writes stdout by itself, the body of this
+# script collapses to `exec $bin fmt` with no arguments.
+#
+# Where the compiler lives, in order: $TANDEM_BIN, `tandem` on PATH, then the
+# checkouts this crew keeps.
+
+set -l bin
+if set -q TANDEM_BIN
+    set bin $TANDEM_BIN
+else if command -q tandem
+    set bin (command -s tandem)
+else
+    for candidate in $HOME/projects/tandem/bin/tandem $HOME/Projects/tandem/bin/tandem \
+            $HOME/.capy/projects/tandem/tandem/bin/tandem $HOME/tandem/bin/tandem
+        if test -x $candidate
+            set bin $candidate
+            break
+        end
+    end
+end
+
+if test -z "$bin"
+    echo "tdm-fmt: no tandem binary found; set TANDEM_BIN to one" >&2
+    exit 2
+end
+
+set -l tmp (mktemp -t tdm-fmt.XXXXXX.tdm)
+cat >$tmp
+$bin fmt $tmp
+set -l fmt_status $status
+if test $fmt_status -eq 0
+    cat $tmp
+end
+rm -f $tmp
+exit $fmt_status

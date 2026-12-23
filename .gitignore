@@ -1,0 +1,6 @@
+parser/
+*.so
+*.dylib
+*.dll
+node_modules/
+.DS_Store
