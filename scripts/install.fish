@@ -1,45 +1,60 @@
 #!/usr/bin/env fish
 # Install the Tandem plugin for Neovim, and nothing else.
 #
-# What it does, in order:
-#   1. symlinks this checkout into Neovim's own site pack
-#      (~/.local/share/nvim/site/pack/tandem/start/tandem.nvim), so Neovim
-#      loads it on start without a line in any config file;
-#   2. builds the tree-sitter parser for Tandem out of the tandem-treesitter
-#      checkout into parser/tandem.so, which is the file Neovim loads for the
-#      `tandem` language;
-#   3. links bin/tdm-fmt and bin/tdm-lsp into ~/.local/bin when that directory
-#      is on PATH, so Zed and Neovim can both call them by name.
+# Where it goes, and why: ~/.local/share/nvim/site. That directory is on
+# Neovim's 'runtimepath' in every configuration, including the one on this
+# machine, which is LazyVim and resets 'packpath' to the system runtime -- so a
+# plugin put in site/pack/*/start is never loaded here. The site directory
+# itself is loaded, so each part of the plugin is linked into its own place
+# there:
 #
-# It does not touch init.lua, init.vim or any other config file.
+#   site/ftdetect/tdm.lua     the filetype
+#   site/ftplugin/tdm.lua     buffer settings, highlighting, folding, LSP
+#   site/indent/tdm.lua       the indent expression
+#   site/plugin/tandem.lua    :TandemFormat and :TandemInfo
+#   site/lua/tandem           the module
+#   site/queries/tandem       highlights, folds, injections
+#   site/parser/tandem.so     the tree-sitter parser, built here
+#
+# It does not touch init.lua, init.vim, lua/plugins/* or any other config file.
 #
 # Usage:
-#   scripts/install.fish [--treesitter PATH] [--no-lsp-links] [--copy]
+#   scripts/install.fish [--treesitter PATH] [--data-dir DIR] [--copy] [--skip-parser] [--no-lsp-links]
 #
-# --treesitter  the tandem-treesitter checkout (default: ../tandem-treesitter)
-# --copy        copy the plugin instead of symlinking it; use when the checkout
-#               is somewhere Neovim cannot follow
+# --treesitter    the tandem-treesitter checkout (default: ../tandem-treesitter)
+# --data-dir      the Neovim data directory (default: $XDG_DATA_HOME/nvim or
+#                 ~/.local/share/nvim); use it when 'runtimepath' points
+#                 somewhere else, which `:echo &runtimepath` answers
+# --copy          copy the files instead of symlinking them
+# --skip-parser   install the text and leave the parser alone: for a machine
+#                 with no C compiler, followed by copying tandem.so in from the
+#                 machine that built it
 #
-# The parser build needs a C compiler. That is the one step that must run on a
-# machine that compiles; everything else is text.
+# The parser build is the one step that needs a C compiler; everything else is
+# text.
 
 set -l here (cd (dirname (status filename)); and pwd)
 set -l root (realpath $here/..)
 set -l treesitter (realpath $root/../tandem-treesitter)
 set -l copy_mode 0
 set -l link_tools 1
+set -l build_parser 1
+set -l data_dir
 
-set -l argv (commandline -opc) $argv
 for i in (seq (count $argv))
     switch $argv[$i]
         case --treesitter
             set treesitter (realpath $argv[(math $i + 1)])
+        case --data-dir
+            set data_dir $argv[(math $i + 1)]
         case --copy
             set copy_mode 1
+        case --skip-parser
+            set build_parser 0
         case --no-lsp-links
             set link_tools 0
         case -h --help
-            printf 'Usage: scripts/install.fish [--treesitter PATH] [--copy] [--no-lsp-links]\n'
+            printf 'Usage: scripts/install.fish [--treesitter PATH] [--data-dir DIR] [--copy] [--skip-parser] [--no-lsp-links]\n'
             exit 0
     end
 end
@@ -48,74 +63,89 @@ if set -q TANDEM_TREESITTER
     set treesitter (realpath $TANDEM_TREESITTER)
 end
 
-set -l pack (set -q XDG_DATA_HOME; and echo $XDG_DATA_HOME; or echo $HOME/.local/share)/nvim/site/pack/tandem/start
-set -l target $pack/tandem.nvim
-
-echo "plugin:     $root"
-echo "treesitter: $treesitter"
-echo "into:       $target"
-
-mkdir -p $pack
-
-if test $copy_mode -eq 1
-    if test -e $target
-        rm -rf $target
-    end
-    mkdir -p $target
-    for entry in ftdetect ftplugin indent lua plugin queries bin scripts README.md LICENSE
-        if test -e $root/$entry
-            cp -r $root/$entry $target/
-        end
-    end
-    echo "copied the plugin"
-else
-    if test -L $target -o -e $target
-        rm -rf $target
-    end
-    ln -s $root $target
-    echo "linked the plugin"
-end
-
-# ---- the parser ----------------------------------------------------------
-
-set -l parser_dir $target/parser
-mkdir -p $parser_dir
-
-if not test -f $treesitter/src/parser.c
-    echo "tdm-install: no $treesitter/src/parser.c -- run tree-sitter generate in the grammar repo first" >&2
-    exit 1
-end
-
-set -l cc
-for candidate in cc gcc clang
-    if command -q $candidate
-        set cc (command -s $candidate)
-        break
+if test -z "$data_dir"
+    if set -q XDG_DATA_HOME
+        set data_dir $XDG_DATA_HOME/nvim
+    else
+        set data_dir $HOME/.local/share/nvim
     end
 end
-if test -z "$cc"
-    echo "tdm-install: no C compiler (cc, gcc or clang); the plugin is installed but has no parser" >&2
-    exit 1
-end
 
+set -l site $data_dir/site
 set -l extension so
 switch (uname -s)
     case Darwin
         set extension dylib
 end
 
-echo "building $parser_dir/tandem.$extension with $cc"
-$cc -O2 -fPIC -shared -I $treesitter/src $treesitter/src/parser.c -o $parser_dir/tandem.$extension
-if test $status -ne 0
-    echo "tdm-install: the parser did not compile" >&2
-    exit 1
+echo "plugin:     $root"
+echo "treesitter: $treesitter"
+echo "into:       $site"
+
+mkdir -p $site/ftdetect $site/ftplugin $site/indent $site/plugin $site/lua $site/queries $site/parser
+
+# ---- the text ------------------------------------------------------------
+
+if test $copy_mode -eq 1
+    cp $root/ftdetect/tdm.lua $site/ftdetect/tdm.lua
+    cp $root/ftplugin/tdm.lua $site/ftplugin/tdm.lua
+    cp $root/indent/tdm.lua $site/indent/tdm.lua
+    cp $root/plugin/tandem.lua $site/plugin/tandem.lua
+    rm -rf $site/lua/tandem $site/queries/tandem
+    cp -r $root/lua/tandem $site/lua/tandem
+    cp -r $root/queries/tandem $site/queries/tandem
+    echo "copied the plugin"
+else
+    ln -sf $root/ftdetect/tdm.lua $site/ftdetect/tdm.lua
+    ln -sf $root/ftplugin/tdm.lua $site/ftplugin/tdm.lua
+    ln -sf $root/indent/tdm.lua $site/indent/tdm.lua
+    ln -sf $root/plugin/tandem.lua $site/plugin/tandem.lua
+    ln -sfn $root/lua/tandem $site/lua/tandem
+    ln -sfn $root/queries/tandem $site/queries/tandem
+    echo "linked the plugin"
 end
-echo "built $parser_dir/tandem.$extension"
+
+# ---- the parser ----------------------------------------------------------
+
+if test $build_parser -eq 1
+    mkdir -p $root/parser
+
+    if not test -f $treesitter/src/parser.c
+        echo "tdm-install: no $treesitter/src/parser.c -- run tree-sitter generate in the grammar repo first" >&2
+        exit 1
+    end
+
+    set -l cc
+    for candidate in cc gcc clang
+        if command -q $candidate
+            set cc (command -s $candidate)
+            break
+        end
+    end
+    if test -z "$cc"
+        echo "tdm-install: no C compiler (cc, gcc or clang); rerun with --skip-parser and copy parser/tandem.$extension in from the machine that builds" >&2
+        exit 1
+    end
+
+    echo "building $root/parser/tandem.$extension with $cc"
+    $cc -O2 -fPIC -shared -I $treesitter/src $treesitter/src/parser.c -o $root/parser/tandem.$extension
+    if test $status -ne 0
+        echo "tdm-install: the parser did not compile" >&2
+        exit 1
+    end
+end
+
+if test -f $root/parser/tandem.$extension
+    ln -sf $root/parser/tandem.$extension $site/parser/tandem.$extension
+    echo "parser at $site/parser/tandem.$extension"
+else
+    echo "no parser yet: $root/parser/tandem.$extension is missing, so highlighting stays off"
+end
 
 # ---- the two commands ----------------------------------------------------
 
 if test $link_tools -eq 1
-    set -l bin (set -q XDG_BIN_HOME; and echo $XDG_BIN_HOME; or echo $HOME/.local/bin)
+    set -l bin $HOME/.local/bin
     mkdir -p $bin
     chmod +x $root/bin/tdm-fmt $root/bin/tdm-lsp.mjs
     ln -sf $root/bin/tdm-fmt $bin/tdm-fmt

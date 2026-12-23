@@ -1,86 +1,127 @@
 -- Report what the Tandem plugin actually turned on for the current buffer,
 -- then quit. Run by scripts/verify.fish inside a headless Neovim.
+--
+-- Every step is guarded: a missing parser or a language server that never
+-- answers must still print what is known and still quit, because a headless
+-- Neovim with a live language server client does not exit on its own.
 
-local buf = vim.api.nvim_get_current_buf()
-local path = vim.api.nvim_buf_get_name(buf)
-local filetype = vim.bo[buf].filetype
-
-local report = {
-  'file:        ' .. path,
-  'filetype:    ' .. filetype,
-  'commentstring: ' .. vim.bo[buf].commentstring,
-  'shiftwidth:  ' .. tostring(vim.bo[buf].shiftwidth),
-  'tabstop:     ' .. tostring(vim.bo[buf].tabstop),
-  'expandtab:   ' .. tostring(vim.bo[buf].expandtab),
-  'formatprg:   ' .. tostring(vim.bo[buf].formatprg),
-  'foldexpr:    ' .. tostring(vim.wo[buf].foldexpr),
-}
-
-local language = vim.treesitter.language.get_lang(filetype)
-report[#report + 1] = 'language:    ' .. tostring(language)
-
-local ok, parser = pcall(vim.treesitter.get_parser, buf, 'tandem')
-if ok and parser then
-  local trees = parser:parse()
-  local root = trees[1]:root()
-  report[#report + 1] = 'parser:      active (' .. parser:lang() .. ')'
-  report[#report + 1] = 'root node:   ' .. root:type() .. ' (' .. tostring(root:named_child_count()) .. ' named children)'
-  report[#report + 1] = 'has_error:   ' .. tostring(root:has_error())
-
-  for _, name in ipairs({ 'highlights', 'folds', 'injections' }) do
-    local query_ok, err = pcall(vim.treesitter.query.get, 'tandem', name)
-    report[#report + 1] = string.format('query %-11s %s', name .. ':', query_ok and 'loaded' or ('MISSING: ' .. tostring(err)))
+local function safe(fn, ...)
+  local ok, result = pcall(fn, ...)
+  if ok then
+    return result
   end
-
-  -- A highlight check that does not depend on a colorscheme: run the query and
-  -- count the captures it produces, and name the first few.
-  local highlight_ok, query = pcall(vim.treesitter.query.get, 'tandem', 'highlights')
-  if highlight_ok and query then
-    local seen = {}
-    local total = 0
-    local last_row, last_col = 0, 0
-    local iter = query:iter_captures(root, buf, 0, -1)
-    for id, node in iter do
-      local name = query.captures[id]
-      seen[name] = (seen[name] or 0) + 1
-      total = total + 1
-      if node:start() > last_row then
-        last_row = node:start()
-      end
-    end
-    report[#report + 1] = 'captures:    ' .. total
-    local names = {}
-    for name, count in pairs(seen) do
-      names[#names + 1] = string.format('%s=%d', name, count)
-    end
-    table.sort(names)
-    report[#report + 1] = 'capture set: ' .. table.concat(names, ' ')
-  end
-else
-  report[#report + 1] = 'parser:      MISSING (' .. tostring(parser) .. ')'
+  return nil, tostring(result)
 end
 
-local clients = vim.lsp.get_clients({ bufnr = buf })
+local buf = vim.api.nvim_get_current_buf()
+local report = {}
+
+local function line(format, ...)
+  report[#report + 1] = string.format(format, ...)
+end
+
+line('file:          %s', vim.api.nvim_buf_get_name(buf))
+
+local filetype = safe(function()
+  return vim.bo[buf].filetype
+end) or '?'
+line('filetype:      %s', filetype)
+line('commentstring: %s', safe(function()
+  return vim.bo[buf].commentstring
+end) or '?')
+line('shiftwidth:    %s', safe(function()
+  return vim.bo[buf].shiftwidth
+end) or '?')
+line('formatprg:     %s', safe(function()
+  return vim.bo[buf].formatprg
+end) or '?')
+line('foldexpr:      %s', safe(function()
+  return vim.api.nvim_get_option_value('foldexpr', { scope = 'local', win = 0 })
+end) or '?')
+line('language:      %s', safe(function()
+  return vim.treesitter.language.get_lang(filetype)
+end) or '?')
+
+local parser = safe(function()
+  return vim.treesitter.get_parser(buf, 'tandem')
+end)
+
+if parser then
+  local tree = safe(function()
+    return parser:parse()[1]
+  end)
+  local root = tree and safe(function()
+    return tree:root()
+  end)
+  line('parser:        active')
+  if root then
+    line('root node:     %s (%d named children)', root:type(), root:named_child_count())
+    line('has error:     %s', tostring(root:has_error()))
+  end
+  for _, name in ipairs({ 'highlights', 'folds', 'injections' }) do
+    local query, err = safe(function()
+      return vim.treesitter.query.get('tandem', name)
+    end)
+    line('query %-9s %s', name .. ':', query and 'loaded' or ('MISSING ' .. tostring(err)))
+  end
+  local query = safe(function()
+    return vim.treesitter.query.get('tandem', 'highlights')
+  end)
+  if query then
+    local captures, names = 0, {}
+    safe(function()
+      for id, _ in query:iter_captures(root, buf, 0, -1) do
+        captures = captures + 1
+        local name = query.captures[id]
+        names[name] = (names[name] or 0) + 1
+      end
+    end)
+    local summary = {}
+    for name, count in pairs(names) do
+      summary[#summary + 1] = string.format('%s=%d', name, count)
+    end
+    table.sort(summary)
+    line('captures:      %d', captures)
+    line('capture set:   %s', table.concat(summary, ' '))
+  end
+else
+  line('parser:        MISSING')
+end
+
+-- The language server is started from the ftplugin but attaches asynchronously,
+-- so give it a moment before reporting it missing.
+pcall(vim.wait, 3000, function()
+  return #vim.lsp.get_clients({ bufnr = buf }) > 0
+end, 50)
+
+local clients = safe(function()
+  return vim.lsp.get_clients({ bufnr = buf })
+end) or {}
 if #clients == 0 then
-  report[#report + 1] = 'lsp:         offline'
+  line('lsp:           offline')
 else
   for _, client in ipairs(clients) do
-    report[#report + 1] = 'lsp:         ' .. client.name .. ' (id ' .. client.id .. ')'
+    line('lsp:           %s (id %d)', client.name, client.id)
   end
-  -- Give the server a moment to publish diagnostics for the open buffer.
-  vim.wait(1500, function()
+  pcall(vim.wait, 2000, function()
     return #vim.diagnostic.get(buf) > 0
   end, 50)
-  local diagnostics = vim.diagnostic.get(buf)
-  report[#report + 1] = 'diagnostics: ' .. (#diagnostics == 0 and 'none' or '')
-  for _, diagnostic in ipairs(diagnostics) do
-    report[#report + 1] = string.format(
-      '  %d:%d %s %s',
-      diagnostic.lnum + 1,
-      diagnostic.col + 1,
-      diagnostic.severity == 2 and 'warning' or 'error',
-      diagnostic.message
-    )
+  local diagnostics = safe(function()
+    return vim.diagnostic.get(buf)
+  end) or {}
+  if #diagnostics == 0 then
+    line('diagnostics:   none')
+  else
+    line('diagnostics:   %d', #diagnostics)
+    for _, diagnostic in ipairs(diagnostics) do
+      line(
+        '  %d:%d %s %s',
+        diagnostic.lnum + 1,
+        diagnostic.col + 1,
+        diagnostic.severity == 2 and 'warning' or 'error',
+        diagnostic.message
+      )
+    end
   end
 end
 

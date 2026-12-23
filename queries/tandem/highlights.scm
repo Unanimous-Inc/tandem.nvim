@@ -1,4 +1,5 @@
-; Copied verbatim from Unanimous-Inc/tandem-treesitter queries/. Edit it there and re-run scripts/sync-queries.fish; this copy is what Neovim loads.
+; Copied verbatim from Unanimous-Inc/tandem-treesitter queries/highlights.scm.
+; Edit it there and re-run scripts/sync-queries.fish; this copy is what Neovim loads.
 ; Syntax highlighting for Tandem (.tdm).
 ;
 ; The captures are the ones Neovim's default highlight groups and Zed both
