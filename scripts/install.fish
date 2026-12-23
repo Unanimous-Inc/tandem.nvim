@@ -135,11 +135,23 @@ if test $build_parser -eq 1
     end
 end
 
+# The parser is copied, not linked: Neovim loads it from the site directory and
+# a missing copy there is exactly the half-install that reads as "it does not
+# work, and it says nothing".
 if test -f $root/parser/tandem.$extension
-    ln -sf $root/parser/tandem.$extension $site/parser/tandem.$extension
-    echo "parser at $site/parser/tandem.$extension"
+    cp -f $root/parser/tandem.$extension $site/parser/tandem.$extension
+    if not test -f $site/parser/tandem.$extension
+        echo "tdm-install: FAILED to place $site/parser/tandem.$extension" >&2
+        exit 1
+    end
+    echo "parser at $site/parser/tandem.$extension ($(du -h $site/parser/tandem.$extension | cut -f1))"
 else
-    echo "no parser yet: $root/parser/tandem.$extension is missing, so highlighting stays off"
+    echo "" >&2
+    echo "tdm-install: NO PARSER. $site/parser/tandem.$extension does not exist, so the filetype" >&2
+    echo "  and the commands work but nothing is highlighted." >&2
+    echo "  Fix: run scripts/install.fish on a machine with a C compiler, or copy" >&2
+    echo "  parser/tandem.$extension in from one that has it, then rerun this script." >&2
+    exit 1
 end
 
 # ---- the two commands ----------------------------------------------------

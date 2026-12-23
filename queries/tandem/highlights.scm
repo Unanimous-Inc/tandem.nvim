@@ -1,5 +1,7 @@
 ; Copied verbatim from Unanimous-Inc/tandem-treesitter queries/highlights.scm.
 ; Edit it there and re-run scripts/sync-queries.fish; this copy is what Neovim loads.
+; Copied verbatim from Unanimous-Inc/tandem-treesitter queries/highlights.scm.
+; Edit it there and re-run scripts/sync-queries.fish; this copy is what Neovim loads.
 ; Syntax highlighting for Tandem (.tdm).
 ;
 ; The captures are the ones Neovim's default highlight groups and Zed both
@@ -154,15 +156,21 @@
   name: (identifier) @constant)
 
 (call_expression
-  function: (identifier) @function.call)
+  function: (expression
+    (primary_expression
+      (identifier) @function.call)))
 
 (call_expression
-  function: (member_expression
-    property: (_) @function.call))
+  function: (expression
+    (primary_expression
+      (member_expression
+        property: (_) @function.call))))
 
 (call_expression
-  function: (optional_expression
-    rest: (property_identifier) @function.call))
+  function: (expression
+    (primary_expression
+      (optional_expression
+        rest: (property_identifier) @function.call))))
 
 ((identifier) @function.builtin
   (#any-of? @function.builtin
@@ -223,7 +231,9 @@
   source: (string) @string.special)
 
 (import_expression
-  source: (string) @string.special)
+  source: (expression
+    (primary_expression
+      (string) @string.special)))
 
 (this) @variable.builtin
 (super) @variable.builtin

@@ -1,10 +1,18 @@
 -- Tandem support for Neovim: filetype, tree-sitter highlighting/folding, a
 -- formatter hook and the tdm-lsp language server.
 --
--- Nothing here rewrites an existing config. The plugin lives in its own package
--- directory (scripts/install.fish puts it there), the filetype is registered by
--- ftdetect/tdm.lua, and every feature degrades on its own: no parser means no
--- highlighting, no `tandem` binary means no diagnostics and no formatting.
+-- Nothing here rewrites an existing config. The plugin is installed into
+-- Neovim's site runtime directory, the filetype comes from ftdetect/tdm.lua,
+-- and every feature degrades on its own: no parser means no highlighting, no
+-- `tandem` binary means no diagnostics and no formatting, and the file still
+-- opens and edits.
+--
+-- Where the compiler is looked for, in this order:
+--   1. $TANDEM_BIN
+--   2. the `tandem` binary on $PATH
+--   3. the checkout paths this plugin's own tests use
+-- The formatter and the language server are found the same way, and
+-- :checkhealth tandem prints which one was used.
 
 local M = {}
 
@@ -14,11 +22,13 @@ M.config = {
   format_on_save = false,
   -- Start tdm-lsp when a Tandem file is opened.
   lsp = true,
-  -- Command for the formatter, as a list. Default: bin/tdm-fmt from this plugin
-  -- on $PATH, otherwise this plugin's own copy.
+  -- Formatter command, as a list. Default: tdm-fmt on $PATH, else this plugin's
+  -- own copy.
   formatter = nil,
-  -- Command for the language server, as a list.
+  -- Language server command, as a list.
   lsp_command = nil,
+  -- The tandem compiler itself, if it is somewhere unusual.
+  compiler = nil,
 }
 
 local function plugin_root()
@@ -30,17 +40,57 @@ local function executable(name)
   return vim.fn.executable(name) == 1
 end
 
+local function first_executable(candidates)
+  for _, candidate in ipairs(candidates) do
+    if candidate and candidate ~= '' and executable(candidate) then
+      return candidate
+    end
+  end
+end
+
+-- The compiler binary, without running it.
+function M.compiler_path()
+  if M.config.compiler then
+    return M.config.compiler
+  end
+  if vim.g.tandem_bin and vim.g.tandem_bin ~= '' then
+    return vim.g.tandem_bin
+  end
+  local on_path = vim.fn.exepath('tandem')
+  if on_path ~= '' then
+    return on_path
+  end
+  return first_executable({
+    vim.fn.expand('~/projects/tandem/bin/tandem'),
+    vim.fn.expand('~/Projects/tandem/bin/tandem'),
+  })
+end
+
 function M.formatter_command()
   if M.config.formatter then
     return M.config.formatter
   end
-  if vim.env.TANDEM_FMT then
+  if vim.env.TANDEM_FMT and vim.env.TANDEM_FMT ~= '' then
     return { vim.env.TANDEM_FMT }
   end
   if executable('tdm-fmt') then
     return { 'tdm-fmt' }
   end
   return { plugin_root() .. '/bin/tdm-fmt' }
+end
+
+-- Where that formatter came from, for :checkhealth.
+function M.formatter_source()
+  if M.config.formatter then
+    return 'from setup()'
+  end
+  if vim.env.TANDEM_FMT and vim.env.TANDEM_FMT ~= '' then
+    return 'from $TANDEM_FMT'
+  end
+  if executable('tdm-fmt') then
+    return 'on $PATH'
+  end
+  return 'bundled with the plugin'
 end
 
 function M.formatter_command_string()
@@ -116,9 +166,10 @@ local function register_conform()
   if not ok or type(conform.formatters) ~= 'table' then
     return
   end
+  local command = M.formatter_command()
   conform.formatters.tandem = {
-    command = M.formatter_command()[1],
-    args = { unpack(M.formatter_command(), 2) },
+    command = command[1],
+    args = { unpack(command, 2) },
     stdin = true,
   }
 end

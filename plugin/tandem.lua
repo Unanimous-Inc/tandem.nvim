@@ -1,13 +1,26 @@
--- User commands. Everything else is automatic: the filetype comes from
--- ftdetect, and ftplugin/tdm.lua turns on highlighting, folding and the
--- language server for each Tandem buffer.
+-- User commands, and nothing else at startup. The filetype comes from
+-- ftdetect/, and ftplugin/tdm.lua turns on highlighting, folding and the
+-- language server for each Tandem buffer, so requiring this plugin outside a
+-- Tandem repository costs nothing.
+--
+-- Guarded because a plugin manager may load this file in a session where the
+-- module is not on the runtime path yet.
+
+if vim.g.loaded_tandem_nvim then
+  return
+end
+vim.g.loaded_tandem_nvim = true
+
+local ok, tandem = pcall(require, 'tandem')
+if not ok then
+  return
+end
 
 vim.api.nvim_create_user_command('TandemFormat', function()
-  require('tandem').format_buffer(0)
+  tandem.format_buffer(0)
 end, { desc = 'Format the buffer with tandem fmt' })
 
 vim.api.nvim_create_user_command('TandemInfo', function()
-  local tandem = require('tandem')
   local buf = vim.api.nvim_get_current_buf()
   local parser_ok = pcall(vim.treesitter.get_parser, buf, 'tandem')
   local clients = vim.lsp.get_clients({ bufnr = buf, name = 'tdm-lsp' })

@@ -22,6 +22,18 @@ end
 
 line('file:          %s', vim.api.nvim_buf_get_name(buf))
 
+local function installed(glob)
+  local found = vim.fn.globpath(vim.o.runtimepath, glob, true, true)
+  return found ~= nil and #found > 0
+end
+
+-- The three things an install can half-do, reported separately: a missing
+-- parser, a missing query and a missing ftplugin look the same from the editor
+-- and are three different fixes.
+line('ftplugin:      %s', installed('ftplugin/tdm.lua') and 'loaded from ' .. vim.fn.globpath(vim.o.runtimepath, 'ftplugin/tdm.lua', true, true)[1] or 'MISSING')
+line('parser file:   %s', installed('parser/tandem.*') and vim.fn.globpath(vim.o.runtimepath, 'parser/tandem.*', true, true)[1] or 'MISSING')
+line('queries file:  %s', installed('queries/tandem/highlights.scm') and 'found' or 'MISSING')
+
 local filetype = safe(function()
   return vim.bo[buf].filetype
 end) or '?'

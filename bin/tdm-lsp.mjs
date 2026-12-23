@@ -40,7 +40,6 @@ function resolveTandem() {
   const candidates = [
     path.join(home, 'projects/tandem/bin/tandem'),
     path.join(home, 'Projects/tandem/bin/tandem'),
-    path.join(home, '.capy/projects/tandem/tandem/bin/tandem'),
     path.join(home, 'tandem/bin/tandem'),
   ];
   for (const candidate of candidates) {

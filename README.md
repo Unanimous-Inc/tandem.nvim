@@ -1,56 +1,116 @@
 # tandem.nvim
 
-Tandem (`.tdm`) support for Neovim: filetype, tree-sitter highlighting and
-folding, a two-space indent, the canonical formatter on `gq`/`:TandemFormat`,
-and diagnostics from `tdm-lsp`.
+Tandem (`.tdm`) support for Neovim: syntax highlighting, folding, indentation,
+the language's own formatter, and diagnostics — from a tree-sitter grammar built
+out of [tandem-treesitter](https://github.com/Unanimous-Inc/tandem-treesitter)
+and the compiler's own tools.
 
-Tandem is [Unanimous-Inc/tandem](https://github.com/Unanimous-Inc/tandem); its
-grammar, printer and checker are `tandem fmt`, `tandem check` and `tandem lint`.
+Tandem is [Unanimous-Inc/tandem](https://github.com/Unanimous-Inc/tandem): a
+small statically-typed language in the shape of JavaScript, with `fn`, mandatory
+semicolons and types.
 
-Nothing here rewrites an existing Neovim config. The plugin installs into its
-own package directory, the filetype comes from `ftdetect/`, and every piece
-degrades on its own — no parser means no highlighting, no `tandem` binary means
-no diagnostics and no formatting, and the file still opens and edits.
+![status](https://img.shields.io/badge/status-v0.1.0-blue)
 
 ## Install
 
-```fish
+The parser has to be compiled for Neovim once. Two ways: let the plugin's own
+install script do it, or drive it from your plugin manager.
+
+### Option 1 — the script
+
+```sh
 git clone https://github.com/Unanimous-Inc/tandem.nvim
-cd tandem.nvim
-git clone https://github.com/Unanimous-Inc/tandem-treesitter ../tandem-treesitter
-scripts/install.fish
+git clone https://github.com/Unanimous-Inc/tandem-treesitter
+cd tandem.nvim && ./scripts/install.fish --treesitter ../tandem-treesitter
 ```
 
-`scripts/install.fish`:
+`scripts/install.fish` is a fish script (`#!/usr/bin/env fish`); on a shell
+without fish, `fish ./scripts/install.fish` or do what it does by hand — it is
+four `mkdir`s, six symlinks and one `cc`.
 
-1. links the checkout into `~/.local/share/nvim/site/pack/tandem/start/tandem.nvim`,
-   which is where Neovim looks for packages on startup;
-2. compiles the tree-sitter parser out of the `tandem-treesitter` checkout into
-   `parser/tandem.so` (the one step that needs a C compiler);
-3. links `bin/tdm-fmt` and `bin/tdm-lsp` into `~/.local/bin`.
+It puts the plugin where Neovim reads `runtimepath` (`$XDG_DATA_HOME/nvim/site`
+by default), builds `parser/tandem.so` from the grammar with `cc`, and links
+`bin/tdm-fmt` and `bin/tdm-lsp.mjs` into `~/.local/bin`. It refuses to report
+success without a parser.
 
-Flags: `--treesitter PATH` for a different grammar checkout, `--copy` to copy
-the plugin instead of symlinking it, `--no-lsp-links` to skip the two commands.
+### Option 2 — your plugin manager
 
-Then open any `.tdm` file. `:TandemInfo` prints what is active:
+lazy.nvim:
 
+```lua
+{
+  'Unanimous-Inc/tandem.nvim',
+  ft = 'tdm',
+  build = function()
+    -- build the parser once, into this plugin's own parser/ directory
+    local grammar = vim.fn.expand('~/Projects/tandem-treesitter')
+    if not vim.uv.fs_stat(grammar) then
+      vim.notify('tandem.nvim: clone Unanimous-Inc/tandem-treesitter to ' .. grammar, vim.log.levels.ERROR)
+      return
+    end
+    vim.fn.system({
+      'cc', '-O2', '-fPIC', '-shared',
+      '-I', grammar .. '/src',
+      grammar .. '/src/parser.c',
+      '-o', vim.fn.stdpath('data') .. '/site/parser/tandem.so',
+    })
+  end,
+  config = function()
+    require('tandem').setup({})
+  end,
+}
 ```
-filetype=tdm language=tandem parser=active lsp=running formatter=tdm-fmt
+
+vim-plug:
+
+```vim
+Plug 'Unanimous-Inc/tandem.nvim', { 'for': 'tdm' }
 ```
 
-## What each piece is
+Then build the parser once by hand, which is what both of the above end up
+doing:
 
-| Piece | File | Does |
-|---|---|---|
-| filetype | `ftdetect/tdm.lua` | `.tdm` → filetype `tdm`, bridged to the `tandem` tree-sitter language |
-| highlighting, folding | `queries/tandem/*.scm` | copied from [tandem-treesitter](https://github.com/Unanimous-Inc/tandem-treesitter) |
-| buffer settings | `ftplugin/tdm.lua` | `// %s` comments, two-space indent, `foldmethod=expr`, `formatprg` |
-| indent | `indent/tdm.lua` | bracket-depth indent, strings and comments stripped first |
-| formatter | `bin/tdm-fmt` | stdin → `tandem fmt` → stdout, so `gq` and `:TandemFormat` work |
-| diagnostics | `bin/tdm-lsp.mjs` | LSP over stdio: `tandem check` errors and `tandem lint` warnings |
+```sh
+mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/nvim/site/parser"
+cc -O2 -fPIC -shared -I tandem-treesitter/src tandem-treesitter/src/parser.c \
+   -o "${XDG_DATA_HOME:-$HOME/.local/share}/nvim/site/parser/tandem.so"
+```
 
-`conform.nvim` is picked up automatically when it is installed, as the
-formatter named `tandem`, so `formatters_by_ft = { tdm = { "tandem" } }` works.
+Neovim 0.9 or newer. `nvim-treesitter` is **not** required: the plugin ships its
+queries and starts tree-sitter itself.
+
+## What you get
+
+| | |
+|---|---|
+| Filetype | `tdm`, from the extension, bridged to the tree-sitter language `tandem` |
+| Highlighting | keywords, types, functions, properties, literals, operators, builtins |
+| Folding | `foldmethod=expr` over blocks, literals, argument and parameter lists |
+| Indent | bracket depth, with strings and comments stripped first, two spaces |
+| Comments | `// %s`; `/* */` for blocks |
+| Formatting | `gq`, `:TandemFormat`, and `format_on_save` when you ask for it |
+| Diagnostics | `tdm-lsp` over stdio: `tandem check` errors and `tandem lint` warnings |
+
+`:checkhealth tandem` prints one line per requirement — filetype, parser,
+queries, formatter, language server, compiler version — and every failing line
+names the fix.
+
+## Requirements for the parts that need the compiler
+
+Highlighting and folding need nothing but Neovim and the parser.
+
+Formatting and diagnostics need the Tandem compiler, because they *are* the
+compiler: `bin/tdm-fmt` runs `tandem fmt` and `bin/tdm-lsp.mjs` runs
+`tandem check` and `tandem lint`. The plugin looks for it in this order:
+
+1. `$TANDEM_BIN`
+2. `tandem` on `$PATH`
+3. `~/projects/tandem/bin/tandem` and `~/Projects/tandem/bin/tandem`
+4. `require('tandem').setup({ compiler = '/path/to/tandem' })`
+
+`:checkhealth tandem` says which one it used.
+
+Building the compiler is one line in the tandem repo: `make`.
 
 ## Configuration
 
@@ -60,40 +120,47 @@ require('tandem').setup({
   lsp = true,               -- start tdm-lsp when a Tandem file opens
   formatter = nil,          -- e.g. { 'tdm-fmt' }, or a full path
   lsp_command = nil,        -- e.g. { 'node', '/path/to/bin/tdm-lsp.mjs' }
+  compiler = nil,           -- the tandem binary, if it is somewhere unusual
 })
 ```
 
-Setup is optional: the defaults are what is described above.
+Setup is optional; the defaults are what is described above.
 
-## The two commands, and what they want from the compiler
+`conform.nvim` is picked up automatically when it is installed, as the formatter
+named `tandem`, so `formatters_by_ft = { tdm = { 'tandem' } }` works.
 
-`bin/tdm-fmt` and `bin/tdm-lsp.mjs` exist because `tandem fmt` takes a path and
-rewrites it in place, and `tandem check` prints `file:line:col: message` rather
-than JSON. Both adapt to that shape today.
+## How the two commands are shaped
 
-The shapes they were written to sit on, and will switch to when the compiler
-grows them:
+They exist because `tandem fmt` takes a path and rewrites it in place, and
+`tandem check` prints `file:line:col: message` rather than JSON. Each adapts to
+that shape today, and each collapses to one line when the compiler grows the
+shapes they were written for:
 
 | Today | Wanted |
 |---|---|
-| `tandem fmt <file>` rewrites in place, nothing on stdout | **`tandem fmt` reads stdin, writes stdout** — `tdm-fmt` becomes `exec tandem fmt` |
-| `tandem check <file>` writes `path:line:col: message` to stderr | **`tandem check --json`** with `{file, line, column, severity, code, message}` — `tdm-lsp` drops its regular expressions |
-| `tandem lint <file>` writes `path:line:col: warning: message [code]` | same JSON shape, `severity: "warning"` |
+| `tandem fmt <file>` rewrites in place, nothing on stdout | `tandem fmt` reads stdin, writes stdout — `tdm-fmt` becomes `exec tandem fmt` |
+| `tandem check <file>` writes `path:line:col: message` to stderr | `tandem check --json`, `{file, line, column, severity, code, message}` — `tdm-lsp` drops its regular expressions |
 
-Where the compiler lives: `$TANDEM_BIN`, then `tandem` on `$PATH`, then the
-usual checkout paths (`~/projects/tandem/bin/tandem` and friends).
+## The grammar
 
-## Verify
+[Unanimous-Inc/tandem-treesitter](https://github.com/Unanimous-Inc/tandem-treesitter)
+holds the grammar: `grammar.js`, the generated parser, and the three query
+files, which this plugin carries a copy of (`scripts/sync-queries.fish` keeps
+them identical). It is pinned to the language rather than to a version: Tandem
+is pre-1.0, and a grammar that drifts from the compiler is worse than one that
+moves with it.
 
-```fish
-scripts/verify.fish ~/Projects/tandem/examples/01-hello.tdm
+## Verify an install
+
+```sh
+./scripts/verify.fish path/to/file.tdm
 ```
 
-Opens the file in a headless Neovim and prints the filetype, the parser, whether
-the three query files loaded, how many highlight captures the query produced,
-and the diagnostics the language server published. `--clean` runs it with no
-user config at all, which proves the plugin needs nothing else.
+Opens the file in a headless Neovim and prints the filetype, which parser was
+loaded, whether the queries loaded, how many highlight captures they produced,
+and any diagnostics. `--clean` runs it with no user config, which proves the
+plugin needs nothing else.
 
 ## License
 
-MIT.
+MIT, © ArtificialXDev.
