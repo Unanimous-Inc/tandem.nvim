@@ -32,6 +32,15 @@ import { fileURLToPath } from 'node:url';
 const DIAGNOSTIC_LINE =
   /^(?<file>.*?):(?<line>\d+):(?<col>\d+): (?:(?<severity>warning): )?(?<message>.*?)(?: \[(?<code>[^\]]+)\])?$/;
 
+function filePath(uri) {
+  if (typeof uri !== 'string' || !uri.startsWith('file:')) return null;
+  try {
+    return fileURLToPath(uri);
+  } catch {
+    return null;
+  }
+}
+
 function resolveTandem() {
   if (process.env.TANDEM_BIN) return process.env.TANDEM_BIN;
   const found = spawnSync('sh', ['-c', 'command -v tandem'], { encoding: 'utf8' });
@@ -191,8 +200,8 @@ class Server {
   }
 
   publish(uri) {
-    if (!uri.startsWith('file:')) return;
-    const file = fileURLToPath(uri);
+    const file = filePath(uri);
+    if (!file) return;
     const cwd = path.dirname(file);
     const base = path.basename(file);
     const diagnostics = [];
@@ -204,8 +213,8 @@ class Server {
   }
 
   format(uri) {
-    if (!uri.startsWith('file:')) return null;
-    const file = fileURLToPath(uri);
+    const file = filePath(uri);
+    if (!file) return null;
     const document = this.documents.get(uri);
     const text = document ? document.text : fs.readFileSync(file, 'utf8');
     const scratch = path.join(os.tmpdir(), `tdm-lsp-${process.pid}-${path.basename(file)}`);
