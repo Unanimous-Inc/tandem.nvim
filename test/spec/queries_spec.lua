@@ -122,6 +122,15 @@ h.describe('tree-sitter parser and queries', function()
     h.ok(has(folds, '(x: f64)'), 'expected the interface parameter list to fold')
     h.ok(has(folds, '(y: f64)'), 'expected the extern parameter list to fold')
   end)
+
+  h.it('highlights the kind and is operators', function()
+    local operators = captures({
+      'const a = kind value;',
+      'const b = value is Box;',
+    }, 'highlights')['keyword.operator']
+    h.ok(has(operators, 'kind'), 'expected kind to be a keyword operator')
+    h.ok(has(operators, 'is'), 'expected is to be a keyword operator')
+  end)
 end)
 
 h.run()
