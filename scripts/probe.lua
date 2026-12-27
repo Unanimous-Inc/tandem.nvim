@@ -152,6 +152,7 @@ else
       'referencesProvider',
       'documentSymbolProvider',
       'signatureHelpProvider',
+      'inlayHintProvider',
       'codeActionProvider',
       'documentFormattingProvider',
     }) do
