@@ -108,6 +108,14 @@ h.describe('scripts/test.fish', function()
     h.equal(result.code, 2)
     h.contains(result.stderr, 'unknown option: --bogus')
   end)
+
+  h.it('rejects an extra argument', function()
+    local result = vim
+      .system({ vim.fn.exepath('fish'), root .. '/scripts/test.fish', 'format', 'lsp' }, { text = true })
+      :wait()
+    h.equal(result.code, 2)
+    h.contains(result.stderr, 'unexpected argument: lsp')
+  end)
 end)
 
 h.run()
