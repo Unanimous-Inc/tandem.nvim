@@ -93,6 +93,19 @@ h.describe('formatter discovery', function()
       h.equal(tandem.formatter_command_string(), '/opt/tandem/bin/tdm-fmt')
     end)
   end)
+
+  h.it('treats an empty formatter string as unset', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        tandem.config.formatter = ''
+        vim.env.TANDEM_FMT = nil
+        vim.env.PATH = dir
+        h.equal(tandem.formatter_command(), { root .. '/bin/tdm-fmt' })
+        h.equal(tandem.formatter_source(), 'bundled with the plugin')
+      end)
+    end)
+  end)
 end)
 
 h.describe('format_buffer', function()
