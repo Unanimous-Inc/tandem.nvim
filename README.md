@@ -108,6 +108,12 @@ Formatting an already-formatted buffer leaves it untouched. If the formatter
 cannot be run, produces no output, or exits non-zero, `:TandemFormat` and `gq`
 report the error and leave the buffer alone.
 
+`:TandemInfo` prints one line for the current buffer: `filetype`, `language`,
+`parser` (`active` or `missing`), `lsp` (`running`, `not started`, `off` or
+`missing`), `lsp_command`, `formatter`, `formatter_source` and `compiler`
+(`missing` when none is found). The same fields are available from
+`require('tandem').info()` and formatted by `info_string()`.
+
 ## Requirements for the parts that need the compiler
 
 Highlighting and folding need nothing but Neovim and the parser.
