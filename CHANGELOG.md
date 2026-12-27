@@ -85,6 +85,9 @@
   pattern bindings, `extern` declarations, `unsafe` blocks, interface
   parameter markers, and folds for object/array patterns and interface/extern
   parameter lists.
+- `tandem.statusline()` returns a compact statusline component for Tandem
+  buffers (`tdm`, `lsp`, `fmt`, `!parser`, `!compiler`) and an empty string
+  elsewhere.
 
 ## v0.1.0
 
