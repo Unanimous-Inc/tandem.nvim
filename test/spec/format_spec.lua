@@ -254,6 +254,28 @@ h.describe('format_buffer', function()
         h.equal(helpers.lines(buf), { 'fn f(): number {', '  return 1;', '}' })
       end)
     end)
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        tandem.config.formatter = { root .. '/bin/tdm-fmt' }
+        local path = helpers.write(dir .. '/sample.tdm', {
+          'fn a(): number { return 1; }',
+          'fn b(): number { return 2; }',
+          'fn c(): number { return 3; }',
+        })
+        local buf = helpers.open(path)
+        h.equal(tandem.format_buffer(buf, 1, 2), true)
+        h.equal(helpers.lines(buf), {
+          'fn a(): number {',
+          '  return 1;',
+          '}',
+          'fn b(): number {',
+          '  return 2;',
+          '}',
+          'fn c(): number { return 3; }',
+        })
+      end)
+    end)
   end)
 end)
 
