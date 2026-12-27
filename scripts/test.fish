@@ -11,7 +11,7 @@
 # FILTER is a substring of a spec file name: `scripts/test.fish indent` runs
 # test/spec/indent_spec.lua only.
 
-set -l here (cd (dirname (status filename)); and pwd)
+set -l here (realpath (dirname (status filename)))
 set -l root (realpath $here/..)
 set -l filter $argv[1]
 
