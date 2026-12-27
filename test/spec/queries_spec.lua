@@ -98,6 +98,19 @@ h.describe('tree-sitter parser and queries', function()
     local query = assert(vim.treesitter.query.get('tandem', 'injections'))
     h.equal(#query.captures, 0)
   end)
+
+  h.it('folds object and array patterns', function()
+    local folds = captures({
+      'fn dist({ x, y }: Point): f64 {',
+      '  return x + y;',
+      '}',
+      'fn sumFirstAndThird([a, , c]: f64[]): f64 {',
+      '  return a + c;',
+      '}',
+    }, 'folds').fold
+    h.ok(has(folds, '{ x, y }'), 'expected the object pattern to fold')
+    h.ok(has(folds, '[a, , c]'), 'expected the array pattern to fold')
+  end)
 end)
 
 h.run()
