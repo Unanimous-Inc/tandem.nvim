@@ -831,6 +831,42 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('answers references for a local binding', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number {',
+        '  const total = a + b;',
+        '  return total;',
+        '}',
+        'const value = add(1, 2);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local function references(line, character, include)
+        local response = client:request_sync('textDocument/references', {
+          textDocument = { uri = uri },
+          position = { line = line, character = character },
+          context = { includeDeclaration = include },
+        }, TIMEOUT, buf)
+        h.ok(response ~= nil and response.err == nil, 'references request failed: ' .. vim.inspect(response))
+        return response.result
+      end
+      local with_decl = references(2, 9, true)
+      h.equal(#with_decl, 2, 'expected declaration and use, got ' .. vim.inspect(with_decl))
+      h.equal(with_decl[1].uri, uri)
+      h.equal(with_decl[1].range.start.line, 1)
+      h.equal(with_decl[1].range.start.character, 8)
+      h.equal(with_decl[2].range.start.line, 2)
+      h.equal(with_decl[2].range.start.character, 9)
+      local uses = references(2, 9, false)
+      h.equal(#uses, 1, 'expected only the use, got ' .. vim.inspect(uses))
+      h.equal(uses[1].range.start.line, 2)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
