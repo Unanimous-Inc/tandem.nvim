@@ -11,8 +11,12 @@
 
 (object) @fold
 (array) @fold
+(object_pattern) @fold
+(array_pattern) @fold
 (arguments) @fold
 (parameters) @fold
+(interface_parameters) @fold
+(extern_parameters) @fold
 (type_parameters) @fold
 (type_arguments) @fold
 
