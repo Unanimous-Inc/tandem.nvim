@@ -9,6 +9,9 @@
 -- The depth is tracked from the top of the buffer rather than derived from the
 -- previous line's indent, so a line that closes one block and opens another
 -- (`} else {`, `} catch (e) {`) still leaves the next line one level deeper.
+--
+-- A `case`/`default` label inside a switch sits at the switch body's level and
+-- its statements sit one level deeper, which is the layout `tandem fmt` writes.
 
 local M = {}
 
@@ -28,6 +31,14 @@ local function delta(text)
   return opens - closes
 end
 
+local function total_case_extra(switches)
+  local total = 0
+  for _, entry in ipairs(switches) do
+    total = total + entry.case_extra
+  end
+  return total
+end
+
 function M.compute(lines, lnum, shiftwidth)
   local step = shiftwidth
   if not step or step <= 0 then
@@ -40,18 +51,44 @@ function M.compute(lines, lnum, shiftwidth)
     lnum = #lines
   end
   local depth = 0
-  for i = 1, lnum - 1 do
-    depth = depth + delta(strip(lines[i] or ''))
+  local switches = {}
+  for i = 1, lnum do
+    local stripped = strip(lines[i] or '')
+    local line_delta = delta(stripped)
+    local trimmed = stripped:gsub('^%s+', '')
+    local top = switches[#switches]
+    local is_case = top ~= nil
+      and depth == top.body_depth
+      and (trimmed:match('^case[%s:({]') ~= nil or trimmed:match('^default%s*:') ~= nil)
+    if i == lnum then
+      local extra = total_case_extra(switches)
+      if is_case and top then
+        extra = extra - top.case_extra
+        return math.max(0, (depth + extra) * step)
+      end
+      if trimmed:match('^[%}%)%]]') then
+        if top and depth == top.body_depth then
+          extra = extra - top.case_extra
+        end
+        return math.max(0, (depth - 1 + extra) * step)
+      end
+      return math.max(0, (depth + extra) * step)
+    end
+    depth = depth + line_delta
+    while #switches > 0 and depth < switches[#switches].body_depth do
+      table.remove(switches)
+    end
+    if stripped:match('switch%s*%b()%s*{') then
+      switches[#switches + 1] = { body_depth = depth, case_extra = 0 }
+    end
+    if is_case then
+      top = switches[#switches]
+      if top then
+        top.case_extra = line_delta > 0 and 0 or 1
+      end
+    end
   end
-  local current = strip(lines[lnum] or '')
-  local indent = depth
-  if current:match('^%s*[%}%)%]]') then
-    indent = indent - 1
-  end
-  if indent < 0 then
-    indent = 0
-  end
-  return indent * step
+  return 0
 end
 
 function M.expr()

@@ -95,6 +95,29 @@ h.describe('indenting a Tandem buffer', function()
       '}',
     })
   end)
+
+  h.it('indents switch case bodies one level deeper than the label', function()
+    local result = reindent({
+      'fn pick(n: number): string {',
+      'switch (n) {',
+      'case 1:',
+      'return "one";',
+      'default:',
+      'return "other";',
+      '}',
+      '}',
+    })
+    h.equal(result, {
+      'fn pick(n: number): string {',
+      '  switch (n) {',
+      '    case 1:',
+      '      return "one";',
+      '    default:',
+      '      return "other";',
+      '  }',
+      '}',
+    })
+  end)
 end)
 
 h.run()
