@@ -243,6 +243,12 @@ end
 
 function M.setup(opts)
   M.config = vim.tbl_deep_extend('force', M.config, opts or {})
+  if not M.config.lsp then
+    for _, client in ipairs(compat.lsp_clients({ name = 'tdm-lsp' })) do
+      client:stop(true)
+    end
+    started = {}
+  end
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].filetype == 'tdm' then
       M.attach(buf)
