@@ -126,7 +126,17 @@ class Server {
       } catch {
         continue;
       }
-      this.handle(message);
+      try {
+        this.handle(message);
+      } catch (error) {
+        const id = message && typeof message === 'object' ? message.id : undefined;
+        const detail = error instanceof Error ? error.message : String(error);
+        if (id !== undefined) {
+          this.send({ id, error: { code: -32603, message: detail } });
+        } else {
+          process.stderr.write(`tdm-lsp: ${detail}\n`);
+        }
+      }
     }
   }
 
