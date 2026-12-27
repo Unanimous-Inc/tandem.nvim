@@ -1854,6 +1854,242 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('advertises document highlights', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', { 'fn main(): void {}' })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local advertised = helpers.wait_for(function()
+        return client.server_capabilities.documentHighlightProvider ~= nil
+      end, TIMEOUT)
+      h.ok(advertised, 'tdm-lsp did not advertise documentHighlightProvider')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('highlights a local binding and its uses', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number { return a + b; }',
+        'const value = add(1, 2);',
+        'println(value);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentHighlight', {
+        textDocument = { uri = uri },
+        position = { line = 1, character = 6 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentHighlight request failed: ' .. vim.inspect(response))
+      local highlights = response.result
+      h.equal(#highlights, 2, 'expected declaration and use highlights, got ' .. vim.inspect(highlights))
+      h.equal(highlights[1].range.start.line, 1)
+      h.equal(highlights[1].range.start.character, 6)
+      h.equal(highlights[1].range['end'].character, 11)
+      h.equal(highlights[1].kind, 3)
+      h.equal(highlights[2].range.start.line, 2)
+      h.equal(highlights[2].range.start.character, 8)
+      h.equal(highlights[2].range['end'].character, 13)
+      h.equal(highlights[2].kind, 2)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('highlights a function parameter and its uses', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number {',
+        '  return a + b;',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentHighlight', {
+        textDocument = { uri = uri },
+        position = { line = 1, character = 9 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentHighlight request failed: ' .. vim.inspect(response))
+      local highlights = response.result
+      h.equal(#highlights, 2, 'expected declaration and use highlights, got ' .. vim.inspect(highlights))
+      h.equal(highlights[1].range.start.line, 0)
+      h.equal(highlights[1].range.start.character, 7)
+      h.equal(highlights[1].range['end'].character, 8)
+      h.equal(highlights[1].kind, 3)
+      h.equal(highlights[2].range.start.line, 1)
+      h.equal(highlights[2].range.start.character, 9)
+      h.equal(highlights[2].range['end'].character, 10)
+      h.equal(highlights[2].kind, 2)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('highlights an imported function in the current file only', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area } from "./lib/geometry.tdm";',
+        'println(area(2));',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentHighlight', {
+        textDocument = { uri = uri },
+        position = { line = 1, character = 8 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentHighlight request failed: ' .. vim.inspect(response))
+      local highlights = response.result
+      h.equal(#highlights, 2, 'expected import and use highlights, got ' .. vim.inspect(highlights))
+      h.equal(highlights[1].range.start.line, 0)
+      h.equal(highlights[1].range.start.character, 9)
+      h.equal(highlights[1].range['end'].character, 13)
+      h.equal(highlights[1].kind, 3)
+      h.equal(highlights[2].range.start.line, 1)
+      h.equal(highlights[2].range.start.character, 8)
+      h.equal(highlights[2].range['end'].character, 12)
+      h.equal(highlights[2].kind, 2)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('highlights an imported alias and its uses without the original name', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area as shape } from "./lib/geometry.tdm";',
+        'println(shape(2));',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentHighlight', {
+        textDocument = { uri = uri },
+        position = { line = 1, character = 8 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentHighlight request failed: ' .. vim.inspect(response))
+      local highlights = response.result
+      h.equal(#highlights, 2, 'expected alias and use highlights, got ' .. vim.inspect(highlights))
+      h.equal(highlights[1].range.start.line, 0)
+      h.equal(highlights[1].range.start.character, 17)
+      h.equal(highlights[1].range['end'].character, 22)
+      h.equal(highlights[1].kind, 3)
+      h.equal(highlights[2].range.start.line, 1)
+      h.equal(highlights[2].range.start.character, 8)
+      h.equal(highlights[2].range['end'].character, 13)
+      h.equal(highlights[2].kind, 2)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns nil for document highlights on an unknown name', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'println(missing);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentHighlight', {
+        textDocument = { uri = uri },
+        position = { line = 0, character = 8 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentHighlight request failed: ' .. vim.inspect(response))
+      h.equal(response.result, nil)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('highlights the declaration when the cursor is on a use', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'const value = 1;',
+        'println(value);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentHighlight', {
+        textDocument = { uri = uri },
+        position = { line = 1, character = 8 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentHighlight request failed: ' .. vim.inspect(response))
+      local highlights = response.result
+      h.equal(#highlights, 2, 'expected declaration and use highlights, got ' .. vim.inspect(highlights))
+      h.equal(highlights[1].range.start.line, 0)
+      h.equal(highlights[1].range.start.character, 6)
+      h.equal(highlights[1].kind, 3)
+      h.equal(highlights[2].range.start.line, 1)
+      h.equal(highlights[2].range.start.character, 8)
+      h.equal(highlights[2].kind, 2)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('highlights a function declaration and its call', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number { return a + b; }',
+        'const total = add(1, 2);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentHighlight', {
+        textDocument = { uri = uri },
+        position = { line = 0, character = 3 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentHighlight request failed: ' .. vim.inspect(response))
+      local highlights = response.result
+      h.equal(#highlights, 2, 'expected declaration and call highlights, got ' .. vim.inspect(highlights))
+      h.equal(highlights[1].range.start.line, 0)
+      h.equal(highlights[1].range.start.character, 3)
+      h.equal(highlights[1].range['end'].character, 6)
+      h.equal(highlights[1].kind, 3)
+      h.equal(highlights[2].range.start.line, 1)
+      h.equal(highlights[2].range.start.character, 14)
+      h.equal(highlights[2].range['end'].character, 17)
+      h.equal(highlights[2].kind, 2)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns nil for document highlights on a namespace import', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import * as geo from "./lib/geometry.tdm";',
+        'println(geo);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentHighlight', {
+        textDocument = { uri = uri },
+        position = { line = 1, character = 8 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentHighlight request failed: ' .. vim.inspect(response))
+      h.equal(response.result, nil)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()

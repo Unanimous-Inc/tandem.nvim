@@ -852,6 +852,7 @@ class Server {
               hoverProvider: true,
               definitionProvider: true,
               referencesProvider: true,
+              documentHighlightProvider: true,
               renameProvider: { prepareProvider: true },
               documentSymbolProvider: true,
               signatureHelpProvider: { triggerCharacters: ['(', ','] },
@@ -914,6 +915,10 @@ class Server {
       }
       case 'textDocument/references': {
         this.send({ id, result: this.references(params) });
+        return;
+      }
+      case 'textDocument/documentHighlight': {
+        this.send({ id, result: this.documentHighlights(params) });
         return;
       }
       case 'textDocument/prepareRename': {
@@ -1191,6 +1196,42 @@ class Server {
       }
     }
     return locations;
+  }
+
+  documentHighlights(params) {
+    const uri = params && params.textDocument ? params.textDocument.uri : null;
+    const position = params && params.position ? params.position : null;
+    if (!uri || !position) return null;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const token = tokenAtPosition(analysis.tokens, position);
+    if (!token || token.type !== 'identifier') return null;
+    const cache = new Map();
+    const found = this.resolveSymbol(uri, analysis, token, cache);
+    if (!found) return null;
+    const highlights = [];
+    const seen = new Set();
+    for (const t of analysis.tokens) {
+      if (t.type !== 'identifier') continue;
+      const resolved = this.resolveSymbol(uri, analysis, t, cache);
+      if (!sameSymbol(resolved, found)) continue;
+      const key = `${t.line}:${t.character}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const imported = analysis.imports.get(t.text);
+      const isDeclaration =
+        (found.uri === uri && t.line === found.token.line && t.character === found.token.character) ||
+        (imported && imported.token === t);
+      highlights.push({ range: tokenRange(t), kind: isDeclaration ? 3 : 2 });
+    }
+    if (highlights.length === 0) return null;
+    highlights.sort(
+      (a, b) =>
+        a.range.start.line - b.range.start.line ||
+        a.range.start.character - b.range.start.character
+    );
+    return highlights;
   }
 
   prepareRename(params) {
