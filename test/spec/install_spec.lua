@@ -298,6 +298,17 @@ h.describe('scripts/install.fish', function()
       end
     end)
   end)
+
+  h.it('fails when --copy cannot place a file', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local data = dir .. '/data'
+      helpers.write(data .. '/site/ftdetect', 'not a directory')
+      local result = install(copy, data, { '--copy' })
+      h.equal(result.code, 1)
+      h.contains(result.stderr, 'FAILED to copy')
+    end)
+  end)
 end)
 
 h.run()
