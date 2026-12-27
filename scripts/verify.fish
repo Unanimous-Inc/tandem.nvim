@@ -15,24 +15,47 @@
 set -l here (realpath (dirname (status filename)))
 set -l root (realpath $here/..)
 
-if test (count $argv) -lt 1
+set -l file
+set -l clean 0
+set -l i 1
+while test $i -le (count $argv)
+    set -l arg $argv[$i]
+    switch $arg
+        case -h --help
+            echo "usage: scripts/verify.fish <file.tdm> [--clean]"
+            exit 0
+        case --clean
+            set clean 1
+        case '-*'
+            echo "verify: unknown option: $arg" >&2
+            exit 2
+        case '*'
+            if test -n "$file"
+                echo "verify: unexpected argument: $arg" >&2
+                exit 2
+            end
+            set file $arg
+    end
+    set i (math $i + 1)
+end
+
+if test -z "$file"
     echo "usage: scripts/verify.fish <file.tdm> [--clean]" >&2
     exit 2
 end
 
-set -l file (realpath $argv[1])
-if test -z "$file"; or not test -f "$file"
-    echo "verify: no such file: $argv[1]" >&2
+set -l resolved (realpath $file 2>/dev/null)
+if test -z "$resolved"; or not test -f "$resolved"
+    echo "verify: no such file: $file" >&2
     exit 2
 end
-set -l clean 0
-if contains -- --clean $argv
-    set clean 1
-end
+set file $resolved
 
+set -lx TANDEM_VERIFY_ROOT $root
+set -l probe "lua local ok, err = pcall(dofile, vim.env.TANDEM_VERIFY_ROOT .. '/scripts/probe.lua'); if not ok then io.stderr:write(tostring(err) .. '\\n'); vim.cmd('cq') end"
 if test $clean -eq 1
-    nvim --headless --clean --cmd "set runtimepath+=$root" $file -c "source $root/scripts/probe.lua"
+    nvim --headless -n -i NONE --clean --cmd "lua vim.opt.runtimepath:append(vim.env.TANDEM_VERIFY_ROOT)" $file -c $probe
 else
-    nvim --headless $file -c "source $root/scripts/probe.lua"
+    nvim --headless -n -i NONE $file -c $probe
 end
 exit $status

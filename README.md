@@ -187,7 +187,8 @@ loaded, whether the queries loaded, how many highlight captures they produced,
 and any diagnostics. It also prints `formatexpr`, `foldmethod`, the formatter
 command and source, the compiler path and the language server command.
 `--clean` runs it with no user config, which proves the plugin needs nothing
-else.
+else; it may come before or after the file. `--help` prints the usage, an
+unknown option exits 2, and paths with spaces work.
 
 ## Tests
 
