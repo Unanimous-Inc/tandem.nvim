@@ -74,6 +74,30 @@ h.describe('tandem.statusline', function()
       end)
     end)
   end)
+
+  h.it('reports a missing parser', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler, formatter = fake_tools(dir)
+        tandem.config.lsp = false
+        tandem.config.compiler = compiler
+        tandem.config.formatter = { formatter }
+        local path = helpers.write(dir .. '/sample.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        local original = vim.treesitter.get_parser
+        vim.treesitter.get_parser = function()
+          error('no parser')
+        end
+        local ok, result = pcall(tandem.statusline, buf)
+        vim.treesitter.get_parser = original
+        if not ok then
+          error(result, 0)
+        end
+        h.equal(result, 'tdm fmt !parser')
+      end)
+    end)
+  end)
 end)
 
 h.run()
