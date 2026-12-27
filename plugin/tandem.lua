@@ -40,3 +40,5 @@ end
 
 create_job_command('TandemRun', tandem.run, 'Run the current Tandem file with tandem run')
 create_job_command('TandemTest', tandem.test, 'Run the Tandem test suite with tandem test')
+create_job_command('TandemCheck', tandem.check, 'Typecheck the current Tandem file with tandem check')
+create_job_command('TandemLint', tandem.lint, 'Lint the current Tandem file with tandem lint')
