@@ -2380,6 +2380,39 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('links every import statement in order', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+      })
+      helpers.write(dir .. '/lib/version.tdm', {
+        'export default fn version(): string { return "1"; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area } from "./lib/geometry.tdm";',
+        'import version from "./lib/version.tdm";',
+        'import * as geo from "./lib/geometry.tdm";',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentLink', {
+        textDocument = { uri = uri },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentLink request failed: ' .. vim.inspect(response))
+      local links = response.result
+      h.equal(#links, 3, 'expected one link per import statement, got ' .. vim.inspect(links))
+      h.equal(links[1].range.start.line, 0)
+      h.equal(links[1].target, vim.uri_from_fname(dir .. '/lib/geometry.tdm'))
+      h.equal(links[2].range.start.line, 1)
+      h.equal(links[2].target, vim.uri_from_fname(dir .. '/lib/version.tdm'))
+      h.equal(links[3].range.start.line, 2)
+      h.equal(links[3].target, vim.uri_from_fname(dir .. '/lib/geometry.tdm'))
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
