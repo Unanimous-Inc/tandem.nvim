@@ -113,11 +113,12 @@ mkdir -p $site/ftdetect $site/ftplugin $site/indent $site/plugin $site/lua $site
 # ---- the text ------------------------------------------------------------
 
 if test $copy_mode -eq 1
+    rm -rf $site/ftdetect/tdm.lua $site/ftplugin/tdm.lua $site/indent/tdm.lua $site/plugin/tandem.lua
+    rm -rf $site/lua/tandem $site/queries/tandem
     cp $root/ftdetect/tdm.lua $site/ftdetect/tdm.lua
     cp $root/ftplugin/tdm.lua $site/ftplugin/tdm.lua
     cp $root/indent/tdm.lua $site/indent/tdm.lua
     cp $root/plugin/tandem.lua $site/plugin/tandem.lua
-    rm -rf $site/lua/tandem $site/queries/tandem
     cp -r $root/lua/tandem $site/lua/tandem
     cp -r $root/queries/tandem $site/queries/tandem
     echo "copied the plugin"
