@@ -93,6 +93,40 @@ h.describe('Neovim 0.9 compatibility', function()
       h.equal(root, dir .. '/project')
     end)
   end)
+
+  h.it(':checkhealth tandem runs with the Neovim 0.9 health API', function()
+    local calls = {}
+    local saved = vim.health
+    vim.health = {
+      report_start = function(message)
+        calls[#calls + 1] = { kind = 'start', message = message }
+      end,
+      report_ok = function(message)
+        calls[#calls + 1] = { kind = 'ok', message = message }
+      end,
+      report_info = function(message)
+        calls[#calls + 1] = { kind = 'info', message = message }
+      end,
+      report_warn = function(message)
+        calls[#calls + 1] = { kind = 'warn', message = message }
+      end,
+      report_error = function(message)
+        calls[#calls + 1] = { kind = 'error', message = message }
+      end,
+    }
+    local ok, err = pcall(require('tandem.health').check)
+    vim.health = saved
+    h.ok(ok, 'checkhealth raised: ' .. tostring(err))
+    h.equal(calls[1].kind, 'start')
+    h.equal(calls[1].message, 'tandem: Neovim integration')
+    local found = false
+    for _, call in ipairs(calls) do
+      if call.kind == 'ok' and call.message:find('query folds loaded', 1, true) then
+        found = true
+      end
+    end
+    h.ok(found, 'expected the folds query line')
+  end)
 end)
 
 h.run()
