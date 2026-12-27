@@ -52,6 +52,21 @@ local function with_config(fn)
   end
 end
 
+local function with_env(vars, fn)
+  local saved = {}
+  for key, value in pairs(vars) do
+    saved[key] = vim.env[key]
+    vim.env[key] = value
+  end
+  local ok, err = xpcall(fn, debug.traceback)
+  for key, _ in pairs(saved) do
+    vim.env[key] = saved[key]
+  end
+  if not ok then
+    error(err, 0)
+  end
+end
+
 local function fake_tools(dir)
   local compiler = helpers.executable(dir .. '/tandem', '#!/bin/sh\necho "tandem 9.9.9"\n')
   local formatter = helpers.executable(dir .. '/tdm-fmt', '#!/bin/sh\ncat\n')
@@ -127,6 +142,42 @@ h.describe(':checkhealth tandem', function()
         local calls = capture_health()
         h.ok(find(calls, 'error', 'tdm-lsp not found'), 'expected an error line for the language server')
         h.ok(find(calls, 'info', 'fix: '), 'expected a fix line for the language server')
+      end)
+    end)
+  end)
+
+  h.it('finds the compiler from $TANDEM_BIN, vim.g.tandem_bin and the .capy checkout', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local env_bin = helpers.executable(dir .. '/env-tandem', '#!/bin/sh\necho "tandem 1.2.3"\n')
+        local saved_g = vim.g.tandem_bin
+        local ok, err = xpcall(function()
+          tandem.config.compiler = nil
+          vim.g.tandem_bin = nil
+          with_env({ TANDEM_BIN = env_bin }, function()
+            h.equal(tandem.compiler_path(), env_bin)
+          end)
+          with_env({ TANDEM_BIN = '' }, function()
+            vim.g.tandem_bin = env_bin
+            h.equal(tandem.compiler_path(), env_bin)
+            vim.g.tandem_bin = nil
+            local home = dir .. '/home'
+            local empty = dir .. '/empty'
+            vim.fn.mkdir(empty, 'p')
+            local capy = helpers.executable(
+              home .. '/.capy/projects/tandem/tandem/bin/tandem',
+              '#!/bin/sh\necho "tandem 4.5.6"\n'
+            )
+            with_env({ HOME = home, PATH = empty }, function()
+              h.equal(tandem.compiler_path(), capy)
+            end)
+          end)
+        end, debug.traceback)
+        vim.g.tandem_bin = saved_g
+        if not ok then
+          error(err, 0)
+        end
       end)
     end)
   end)
