@@ -456,6 +456,21 @@ h.describe('tdm-lsp', function()
       vim.api.nvim_buf_delete(buf, { force = true })
     end)
   end)
+
+  h.it('does not start tdm-lsp when lsp is disabled', function()
+    helpers.with_tempdir(function(dir)
+      with_lsp_config(function()
+        local tandem = require('tandem')
+        tandem.config.lsp = false
+        tandem.config.lsp_command = { NODE, root .. '/bin/tdm-lsp.mjs' }
+        local path = helpers.write(dir .. '/app.tdm', SAMPLE)
+        local buf = helpers.open(path)
+        tandem.start_lsp(buf)
+        vim.wait(200)
+        h.equal(#vim.lsp.get_clients({ bufnr = buf, name = 'tdm-lsp' }), 0)
+      end)
+    end)
+  end)
 end)
 
 h.run()
