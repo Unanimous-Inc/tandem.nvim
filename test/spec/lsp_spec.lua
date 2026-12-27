@@ -816,6 +816,21 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('advertises references and document symbols', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', SAMPLE)
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local advertised = helpers.wait_for(function()
+        return client.server_capabilities.referencesProvider ~= nil
+          and client.server_capabilities.documentSymbolProvider ~= nil
+      end, TIMEOUT)
+      h.ok(advertised, 'tdm-lsp did not advertise referencesProvider and documentSymbolProvider')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
