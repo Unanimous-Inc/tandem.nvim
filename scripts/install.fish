@@ -41,20 +41,30 @@ set -l link_tools 1
 set -l build_parser 1
 set -l data_dir
 
-for i in (seq (count $argv))
-    switch $argv[$i]
+set -l i 1
+while test $i -le (count $argv)
+    set -l arg $argv[$i]
+    switch $arg
         case --treesitter
-            if test (count $argv) -lt (math $i + 1)
+            if test $i -ge (count $argv); or string match -q -- '-*' $argv[(math $i + 1)]
                 echo "tdm-install: --treesitter needs a path" >&2
                 exit 2
             end
-            set treesitter (realpath $argv[(math $i + 1)])
+            set -l value $argv[(math $i + 1)]
+            set -l resolved (realpath $value 2>/dev/null)
+            if test -z "$resolved"; or not test -d "$resolved"
+                echo "tdm-install: no such treesitter directory: $value" >&2
+                exit 2
+            end
+            set treesitter $resolved
+            set i (math $i + 1)
         case --data-dir
-            if test (count $argv) -lt (math $i + 1)
+            if test $i -ge (count $argv); or string match -q -- '-*' $argv[(math $i + 1)]
                 echo "tdm-install: --data-dir needs a directory" >&2
                 exit 2
             end
             set data_dir $argv[(math $i + 1)]
+            set i (math $i + 1)
         case --copy
             set copy_mode 1
         case --skip-parser
@@ -64,7 +74,11 @@ for i in (seq (count $argv))
         case -h --help
             printf 'Usage: scripts/install.fish [--treesitter PATH] [--data-dir DIR] [--copy] [--skip-parser] [--no-lsp-links]\n'
             exit 0
+        case '*'
+            echo "tdm-install: unknown option: $arg" >&2
+            exit 2
     end
+    set i (math $i + 1)
 end
 
 if test -z "$treesitter"

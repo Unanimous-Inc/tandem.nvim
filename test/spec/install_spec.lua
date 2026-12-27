@@ -223,6 +223,57 @@ h.describe('scripts/install.fish', function()
       h.ok(is_link(dir .. '/data/site/ftdetect/tdm.lua'), 'expected the plugin to be linked')
     end)
   end)
+
+  h.it('rejects an unknown option', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local result = vim.system({ 'fish', copy .. '/scripts/install.fish', '--bogus' }, { text = true }):wait()
+      h.equal(result.code, 2)
+      h.contains(result.stderr, 'unknown option: --bogus')
+    end)
+  end)
+
+  h.it('rejects a flag as the --treesitter value', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local result = vim
+        .system({ 'fish', copy .. '/scripts/install.fish', '--treesitter', '--copy' }, { text = true })
+        :wait()
+      h.equal(result.code, 2)
+      h.contains(result.stderr, '--treesitter needs a path')
+    end)
+  end)
+
+  h.it('rejects a flag as the --data-dir value', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local result = vim
+        .system({ 'fish', copy .. '/scripts/install.fish', '--data-dir', '--copy' }, { text = true })
+        :wait()
+      h.equal(result.code, 2)
+      h.contains(result.stderr, '--data-dir needs a directory')
+    end)
+  end)
+
+  h.it('fails when --treesitter names a missing directory', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local missing = dir .. '/missing-grammar'
+      local result = vim.system({
+        'fish',
+        copy .. '/scripts/install.fish',
+        '--treesitter',
+        missing,
+        '--data-dir',
+        dir .. '/data',
+        '--skip-parser',
+        '--no-lsp-links',
+      }, { text = true }):wait()
+      h.equal(result.code, 2)
+      h.contains(result.stderr, 'no such treesitter directory: ' .. missing)
+      h.ok(vim.uv.fs_stat(dir .. '/data') == nil, 'expected no install to happen')
+    end)
+  end)
 end)
 
 h.run()
