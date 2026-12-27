@@ -29,6 +29,14 @@ if not test -d $treesitter/queries
     exit 1
 end
 
+set -l names highlights folds injections
+for name in $names
+    if not test -f $treesitter/queries/$name.scm
+        echo "sync-queries: missing $treesitter/queries/$name.scm" >&2
+        exit 1
+    end
+end
+
 mkdir -p $root/queries/tandem
 for name in highlights folds injections
     set -l source $treesitter/queries/$name.scm
