@@ -2516,6 +2516,31 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('links an import that resolves to a directory index', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/index.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area } from "./lib";',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentLink', {
+        textDocument = { uri = uri },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentLink request failed: ' .. vim.inspect(response))
+      local links = response.result
+      h.equal(#links, 1, 'expected one link for the import, got ' .. vim.inspect(links))
+      h.equal(links[1].range.start.character, 21)
+      h.equal(links[1].range['end'].character, 28)
+      h.equal(links[1].target, vim.uri_from_fname(dir .. '/lib/index.tdm'))
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
