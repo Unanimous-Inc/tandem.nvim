@@ -895,6 +895,59 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('answers references across an import', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export const PI: number = 3.14159;',
+        'export fn area(r: number): number { return PI * r * r; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area, PI } from "./lib/geometry.tdm";',
+        'println(area(2) + PI);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local imported_uri = vim.uri_from_fname(dir .. '/lib/geometry.tdm')
+      local function references(line, character, include)
+        local response = client:request_sync('textDocument/references', {
+          textDocument = { uri = uri },
+          position = { line = line, character = character },
+          context = { includeDeclaration = include },
+        }, TIMEOUT, buf)
+        h.ok(response ~= nil and response.err == nil, 'references request failed: ' .. vim.inspect(response))
+        return response.result
+      end
+      local area_refs = references(1, 8, true)
+      h.equal(#area_refs, 3, 'expected current import, current use and imported declaration, got ' .. vim.inspect(area_refs))
+      h.equal(area_refs[1].uri, uri)
+      h.equal(area_refs[1].range.start.line, 0)
+      h.equal(area_refs[1].range.start.character, 9)
+      h.equal(area_refs[2].uri, uri)
+      h.equal(area_refs[2].range.start.line, 1)
+      h.equal(area_refs[2].range.start.character, 8)
+      h.equal(area_refs[3].uri, imported_uri)
+      h.equal(area_refs[3].range.start.line, 1)
+      h.equal(area_refs[3].range.start.character, 10)
+      local pi_refs = references(1, 18, true)
+      h.equal(#pi_refs, 4, 'expected current import, current use, imported declaration and use, got ' .. vim.inspect(pi_refs))
+      h.equal(pi_refs[1].range.start.line, 0)
+      h.equal(pi_refs[1].range.start.character, 15)
+      h.equal(pi_refs[2].range.start.line, 1)
+      h.equal(pi_refs[2].range.start.character, 18)
+      h.equal(pi_refs[3].uri, imported_uri)
+      h.equal(pi_refs[3].range.start.line, 0)
+      h.equal(pi_refs[3].range.start.character, 13)
+      h.equal(pi_refs[4].uri, imported_uri)
+      h.equal(pi_refs[4].range.start.line, 1)
+      h.equal(pi_refs[4].range.start.character, 43)
+      local area_uses = references(1, 8, false)
+      h.equal(#area_uses, 2, 'expected current import and use, got ' .. vim.inspect(area_uses))
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
