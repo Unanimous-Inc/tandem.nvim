@@ -309,6 +309,31 @@ h.describe('scripts/install.fish', function()
       h.contains(result.stderr, 'FAILED to copy')
     end)
   end)
+
+  h.it('replaces a previous copy install when linking', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local data = dir .. '/data'
+      local copied = install(copy, data, { '--copy' })
+      h.equal(copied.code, 0, 'copy install failed: ' .. tostring(copied.stderr))
+      local linked = install(copy, data)
+      h.equal(linked.code, 0, 'link install failed: ' .. tostring(linked.stderr))
+      h.equal(linked.stderr, '')
+      for _, path in ipairs({
+        'ftdetect/tdm.lua',
+        'ftplugin/tdm.lua',
+        'indent/tdm.lua',
+        'plugin/tandem.lua',
+        'lua/tandem',
+        'queries/tandem',
+      }) do
+        local installed = data .. '/site/' .. path
+        h.ok(is_link(installed), installed .. ' should be a symlink')
+        h.equal(vim.fn.resolve(installed), copy .. '/' .. path)
+      end
+      h.ok(vim.uv.fs_stat(data .. '/site/lua/tandem/tandem') == nil, 'expected no nested symlink')
+    end)
+  end)
 end)
 
 h.run()
