@@ -3,17 +3,19 @@
 -- Tandem's layout is bracket-driven: a block, a literal, an argument list and a
 -- parameter list all open with a bracket and close with one, every statement
 -- ends with `;`, and the canonical indent is two spaces per level. The indent
--- of a line is the bracket depth before it, with one level taken off when the
--- line itself starts by closing a bracket.
+-- of a line is the depth of the open brackets before it, with one level taken
+-- off when the line itself starts by closing a bracket.
 --
--- The depth is tracked from the top of the buffer rather than derived from the
--- previous line's indent, so a line that closes one block and opens another
--- (`} else {`, `} catch (e) {`) still leaves the next line one level deeper.
+-- A block `{` opens one level from the line it starts on, not from the parens
+-- that line also opened: `const timer = (async (): void => {` puts its body at
+-- one level in, and `})();` closes back to the line's own level, which is what
+-- `tandem fmt` writes. A paren or array bracket still adds a continuation level
+-- for the lines it spans.
 --
--- Strings, template literals, line comments and block comments are skipped
--- while counting brackets, so a bracket inside one of them never moves the
--- depth. A line that starts inside a template literal keeps its indent (`-1`),
--- because that text is part of the string.
+-- Strings, template literals, regular expressions, line comments and block
+-- comments are skipped while counting brackets, so a bracket inside one of
+-- them never moves the depth. A line that starts inside a template literal
+-- keeps its indent (`-1`), because that text is part of the string.
 --
 -- A `case`/`default` label inside a switch sits at the switch body's level and
 -- its statements sit one level deeper, which is the layout `tandem fmt` writes.
@@ -87,8 +89,8 @@ local KEYWORDS = {
 
 local function new_state()
   return {
-    depth = 0,
-    switch_stack = {},
+    level = 0,
+    frames = {},
     paren_depth = 0,
     in_block_comment = false,
     in_template = false,
@@ -96,13 +98,25 @@ local function new_state()
     pending_switch = false,
     switch_paren_depth = 0,
     prev_token = nil,
+    case_line = false,
   }
 end
 
-local function total_case_extra(switches)
+local function top_switch(state)
+  for i = #state.frames, 1, -1 do
+    if state.frames[i].is_switch then
+      return state.frames[i]
+    end
+  end
+  return nil
+end
+
+local function total_case_extra(state)
   local total = 0
-  for _, entry in ipairs(switches) do
-    total = total + entry.case_extra
+  for _, frame in ipairs(state.frames) do
+    if frame.is_switch then
+      total = total + frame.case_extra
+    end
   end
   return total
 end
@@ -125,13 +139,14 @@ local function scan_line(line, state)
     if first == '}' or first == ')' or first == ']' then
       info.starts_with_close = true
     end
-    local top = state.switch_stack[#state.switch_stack]
-    if top and state.depth == top.body_depth then
+    local sw = top_switch(state)
+    if sw and state.level == sw.body_level then
       if trimmed:match('^case[%s:({]') or trimmed:match('^default%s*:') then
         info.is_case = true
       end
     end
   end
+  state.case_line = info.is_case
 
   while i <= n do
     local c = line:sub(i, i)
@@ -306,28 +321,40 @@ local function scan_line(line, state)
 end
 
 local function apply(info, state)
-  local delta = 0
+  local line_level = state.level - (info.starts_with_close and 1 or 0)
+  if line_level < 0 then
+    line_level = 0
+  end
+  local blocks_opened = 0
   for _, event in ipairs(info.events) do
     if event.op == 'open' then
-      delta = delta + 1
-      if event.kind == 'switch' then
-        state.switch_stack[#state.switch_stack + 1] = {
-          body_depth = state.depth + delta,
+      if event.kind == 'paren' then
+        state.frames[#state.frames + 1] = { kind = 'paren', base = state.level }
+        state.level = state.level + 1
+      else
+        local base = line_level + blocks_opened
+        local frame = {
+          kind = 'block',
+          base = base,
+          is_switch = event.kind == 'switch',
+          body_level = base + 1,
           case_extra = 0,
         }
+        state.frames[#state.frames + 1] = frame
+        state.level = base + 1
+        blocks_opened = blocks_opened + 1
       end
     else
-      delta = delta - 1
+      local frame = table.remove(state.frames)
+      if frame then
+        state.level = frame.base
+      end
     end
   end
-  state.depth = state.depth + delta
-  while #state.switch_stack > 0 and state.depth < state.switch_stack[#state.switch_stack].body_depth do
-    table.remove(state.switch_stack)
-  end
   if info.is_case then
-    local top = state.switch_stack[#state.switch_stack]
-    if top then
-      top.case_extra = info.opens_block and 0 or 1
+    local sw = top_switch(state)
+    if sw then
+      sw.case_extra = info.opens_block and 0 or 1
     end
   end
 end
@@ -336,22 +363,23 @@ local function indent_for(info, state, step)
   if info.starts_in_template then
     return -1
   end
-  local depth = state.depth
-  local extra = total_case_extra(state.switch_stack)
-  local top = state.switch_stack[#state.switch_stack]
+  local level = state.level
+  local extra = total_case_extra(state)
   if info.is_case then
-    if top then
-      extra = extra - top.case_extra
+    local sw = top_switch(state)
+    if sw then
+      extra = extra - sw.case_extra
     end
-    return math.max(0, (depth + extra) * step)
+    return math.max(0, (level + extra) * step)
   end
   if info.starts_with_close then
-    if top and depth == top.body_depth then
+    local top = state.frames[#state.frames]
+    if top and top.is_switch then
       extra = extra - top.case_extra
     end
-    return math.max(0, (depth - 1 + extra) * step)
+    return math.max(0, (level - 1 + extra) * step)
   end
-  return math.max(0, (depth + extra) * step)
+  return math.max(0, (level + extra) * step)
 end
 
 function M.compute(lines, lnum, shiftwidth)

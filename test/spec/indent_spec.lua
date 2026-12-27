@@ -58,19 +58,6 @@ h.describe('indent module', function()
 end)
 
 h.describe('indenting a Tandem buffer', function()
-  h.it('indents a block body and its closing brace', function()
-    local result = reindent({
-      'fn f(): void {',
-      'return;',
-      '}',
-    })
-    h.equal(result, {
-      'fn f(): void {',
-      '  return;',
-      '}',
-    })
-  end)
-
   h.it('indents the body after } else { and } else if (...) {', function()
     local result = reindent({
       'fn classify(n: number): string {',
@@ -151,6 +138,50 @@ h.describe('indenting a Tandem buffer', function()
       '  const s = `line {',
       'another } line`;',
       '  return s;',
+      '}',
+    })
+  end)
+
+  h.it('indents an arrow block one level from the line that opens it', function()
+    local result = reindent({
+      'fn test(): void {',
+      'const timer = (async (): void => {',
+      'return;',
+      '})();',
+      'const p = Promise.resolve("v").finally(() => {',
+      'return 1;',
+      '});',
+      '}',
+    })
+    h.equal(result, {
+      'fn test(): void {',
+      '  const timer = (async (): void => {',
+      '    return;',
+      '  })();',
+      '  const p = Promise.resolve("v").finally(() => {',
+      '    return 1;',
+      '  });',
+      '}',
+    })
+  end)
+
+  h.it('indents a multi-line call with an arrow argument', function()
+    local result = reindent({
+      'fn test(): void {',
+      'foo(',
+      '() => {',
+      'return 1;',
+      '}',
+      ');',
+      '}',
+    })
+    h.equal(result, {
+      'fn test(): void {',
+      '  foo(',
+      '    () => {',
+      '      return 1;',
+      '    }',
+      '  );',
       '}',
     })
   end)
