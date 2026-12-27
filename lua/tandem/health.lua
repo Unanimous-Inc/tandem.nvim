@@ -57,16 +57,24 @@ function M.check()
   )
 
   -- 2. parser
-  local parser_ok, parser_file = parser_status()
-  parser_ok = parser_ok and parser_file ~= nil
-  report(
-    parser_ok,
-    parser_ok and ('parser found: ' .. parser_file)
-      or 'parser/tandem.so not found: no highlighting, folding or indent queries',
-    'run scripts/install.fish (it builds the parser with cc), or copy parser/tandem.so into '
-      .. vim.fn.stdpath('data')
-      .. '/site/parser/'
-  )
+  local parser_ok, parser_file, parser_err = parser_status()
+  if parser_ok and parser_file then
+    report(true, 'parser found: ' .. parser_file)
+  elseif parser_file then
+    report(
+      false,
+      'parser found but failed to load',
+      'rebuild the parser with scripts/install.fish; it may be built for another Neovim ABI'
+    )
+  else
+    report(
+      false,
+      'parser/tandem.so not found: no highlighting, folding or indent queries',
+      'run scripts/install.fish (it builds the parser with cc), or copy parser/tandem.so into '
+        .. vim.fn.stdpath('data')
+        .. '/site/parser/'
+    )
+  end
 
   -- 3. queries
   for _, name in ipairs({ 'highlights', 'folds', 'injections' }) do
