@@ -167,6 +167,30 @@ h.describe('tandem check and lint', function()
       end)
     end)
   end)
+
+  h.it(':TandemLint runs the current file and opens the quickfix list', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler = fake_compiler(
+          dir,
+          '#!/bin/sh\nprintf "app.tdm:3:1: warning: unused binding [unused-binding]\\n" >&2\nexit 0\n'
+        )
+        tandem.config.compiler = compiler
+        local path = helpers.write(dir .. '/app.tdm', { 'fn main(): void {}' })
+        helpers.open(path)
+        vim.fn.setqflist({}, 'r')
+        vim.cmd('TandemLint')
+        local ready = helpers.wait_for(function()
+          return vim.fn.getqflist({ title = 1 }).title == 'TandemLint' and #vim.fn.getqflist() >= 1
+        end, 5000)
+        h.ok(ready, 'expected quickfix output, got ' .. vim.inspect(vim.fn.getqflist()))
+        h.equal(vim.fn.getqflist({ title = 1 }).title, 'TandemLint')
+        h.ok(vim.fn.getqflist({ winid = 1 }).winid ~= 0, 'expected the quickfix window to open')
+        close_quickfix()
+      end)
+    end)
+  end)
 end)
 
 h.run()
