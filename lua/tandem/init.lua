@@ -279,6 +279,143 @@ function M.statusline(buf)
   return table.concat(parts, ' ')
 end
 
+local function compiler_or_error()
+  local compiler = M.compiler_path()
+  if not compiler or compiler == '' then
+    return nil,
+      'tandem: compiler not found; set $TANDEM_BIN, put tandem on $PATH, or set setup({ compiler = ... })'
+  end
+  if vim.fn.executable(compiler) ~= 1 then
+    return nil, 'tandem: compiler not executable: ' .. compiler
+  end
+  return compiler
+end
+
+local function saved_buffer_file(buf)
+  buf = (buf == nil or buf == 0) and vim.api.nvim_get_current_buf() or buf
+  local name = vim.api.nvim_buf_get_name(buf)
+  if name == '' or vim.bo[buf].modified then
+    return nil, 'tandem: save the buffer before running it'
+  end
+  return name
+end
+
+function M.run_command(buf, args)
+  local file, err = saved_buffer_file(buf)
+  if not file then
+    return nil, err
+  end
+  local compiler, compiler_err = compiler_or_error()
+  if not compiler then
+    return nil, compiler_err
+  end
+  local command = { compiler, 'run', file }
+  if args and #args > 0 then
+    command[#command + 1] = '--'
+    for _, arg in ipairs(args) do
+      command[#command + 1] = arg
+    end
+  end
+  return command
+end
+
+function M.test_command(buf, args)
+  buf = (buf == nil or buf == 0) and vim.api.nvim_get_current_buf() or buf
+  local compiler, err = compiler_or_error()
+  if not compiler then
+    return nil, err
+  end
+  local name = vim.api.nvim_buf_get_name(buf)
+  local cwd
+  if name ~= '' then
+    cwd = compat.fs_root(buf, { '.git', 'package.tdm' }) or vim.fs.dirname(name)
+  else
+    cwd = vim.fn.getcwd()
+  end
+  local command = { compiler, 'test' }
+  for _, arg in ipairs(args or {}) do
+    command[#command + 1] = arg
+  end
+  return command, cwd
+end
+
+local function quickfix_item(line)
+  local file, lnum, col, text = line:match('^(.-):(%d+):(%d+): (.*)$')
+  if file then
+    return { filename = file, lnum = tonumber(lnum), col = tonumber(col), text = text }
+  end
+  return { text = line }
+end
+
+local function start_job(command, cwd, title)
+  local items = {}
+  local partial = { stdout = '', stderr = '' }
+  local function publish()
+    vim.fn.setqflist({}, ' ', { title = title, items = items })
+  end
+  local function add(lines)
+    local changed = false
+    for _, line in ipairs(lines or {}) do
+      if line ~= '' then
+        items[#items + 1] = quickfix_item(line)
+        changed = true
+      end
+    end
+    if changed then
+      publish()
+    end
+  end
+  local function on_data(key, data)
+    if not data or #data == 0 then
+      return
+    end
+    data[1] = partial[key] .. data[1]
+    partial[key] = table.remove(data)
+    add(data)
+  end
+  local job = vim.fn.jobstart(command, {
+    cwd = cwd,
+    on_stdout = function(_, data)
+      on_data('stdout', data)
+    end,
+    on_stderr = function(_, data)
+      on_data('stderr', data)
+    end,
+    on_exit = function(_, code)
+      for _, key in ipairs({ 'stdout', 'stderr' }) do
+        if partial[key] ~= '' then
+          add({ partial[key] })
+          partial[key] = ''
+        end
+      end
+      publish()
+      if code ~= 0 then
+        vim.notify(title .. ' exited ' .. code, vim.log.levels.ERROR)
+      end
+    end,
+  })
+  if job <= 0 then
+    return false, 'tandem: could not start ' .. command[1]
+  end
+  return job
+end
+
+function M.run(buf, args)
+  local command, err = M.run_command(buf, args)
+  if not command then
+    return false, err
+  end
+  return start_job(command, vim.fs.dirname(command[3]), 'TandemRun')
+end
+
+function M.test(buf, args)
+  local command, cwd = M.test_command(buf, args)
+  if not command then
+    return false, cwd
+  end
+  return start_job(command, cwd, 'TandemTest')
+end
+
 -- Conform.nvim reads its formatters from a table; this adds Tandem to it when
 -- conform is installed, so `formatters_by_ft = { tdm = { 'tandem' } }` works
 -- without the user writing a formatter function.
