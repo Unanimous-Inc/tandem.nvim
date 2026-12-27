@@ -443,6 +443,19 @@ h.describe('tdm-lsp', function()
       vim.env.TANDEM_BIN = nil
     end)
   end)
+
+  h.it('ignores an unnamed buffer in start_lsp', function()
+    with_lsp_config(function()
+      local tandem = require('tandem')
+      tandem.config.lsp = true
+      tandem.config.lsp_command = { NODE, root .. '/bin/tdm-lsp.mjs' }
+      local buf = vim.api.nvim_create_buf(true, false)
+      tandem.start_lsp(buf)
+      vim.wait(200)
+      h.equal(#vim.lsp.get_clients({ bufnr = buf, name = 'tdm-lsp' }), 0)
+      vim.api.nvim_buf_delete(buf, { force = true })
+    end)
+  end)
 end)
 
 h.run()
