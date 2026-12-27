@@ -5,6 +5,8 @@
 -- answers must still print what is known and still quit, because a headless
 -- Neovim with a live language server client does not exit on its own.
 
+local compat = require('tandem.compat')
+
 local function safe(fn, ...)
   local ok, result = pcall(fn, ...)
   if ok then
@@ -125,11 +127,11 @@ end
 -- The language server is started from the ftplugin but attaches asynchronously,
 -- so give it a moment before reporting it missing.
 pcall(vim.wait, 3000, function()
-  return #vim.lsp.get_clients({ bufnr = buf }) > 0
+  return #compat.lsp_clients({ bufnr = buf }) > 0
 end, 50)
 
 local clients = safe(function()
-  return vim.lsp.get_clients({ bufnr = buf })
+  return compat.lsp_clients({ bufnr = buf })
 end) or {}
 if #clients == 0 then
   line('lsp:           offline')
