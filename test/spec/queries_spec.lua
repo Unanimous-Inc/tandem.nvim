@@ -177,6 +177,22 @@ h.describe('tree-sitter parser and queries', function()
     h.ok(has(found['type.builtin'], 'f64'), 'expected f64 to be a builtin type')
     h.ok(has(found['type.builtin'], 'cstring'), 'expected cstring to be a builtin type')
   end)
+
+  h.it('highlights interface parameter markers', function()
+    local delimiters = captures({
+      'interface I {',
+      '  f(?x: f64): void;',
+      '  g(...?rest: f64): void;',
+      '}',
+    }, 'highlights')['punctuation.delimiter']
+    local markers = 0
+    for _, text in ipairs(delimiters or {}) do
+      if text == '?' then
+        markers = markers + 1
+      end
+    end
+    h.ok(markers >= 2, 'expected both interface parameter markers to be delimiters, got ' .. markers)
+  end)
 end)
 
 h.run()
