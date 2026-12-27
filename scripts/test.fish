@@ -1,0 +1,65 @@
+#!/usr/bin/env fish
+# Run the headless Neovim test suite.
+#
+# Each spec file in test/spec/ runs in its own headless Neovim with
+# test/minimal_init.lua, so one spec cannot leak buffers, LSP clients or
+# options into the next. The parser is built first if it is missing and a
+# compiler and the tandem-treesitter checkout are available.
+#
+# Usage: scripts/test.fish [FILTER]
+#
+# FILTER is a substring of a spec file name: `scripts/test.fish indent` runs
+# test/spec/indent_spec.lua only.
+
+set -l here (cd (dirname (status filename)); and pwd)
+set -l root (realpath $here/..)
+set -l filter $argv[1]
+
+if not test -f $root/parser/tandem.so
+    set -l treesitter
+    if set -q TANDEM_TREESITTER
+        set treesitter $TANDEM_TREESITTER
+    else if test -d $root/../tandem-treesitter
+        set treesitter (realpath $root/../tandem-treesitter)
+    end
+    if test -n "$treesitter"; and test -f $treesitter/src/parser.c; and command -q cc
+        echo "building parser/tandem.so from $treesitter"
+        mkdir -p $root/parser
+        cc -O2 -fPIC -shared -I $treesitter/src $treesitter/src/parser.c -o $root/parser/tandem.so
+    end
+end
+
+if not test -f $root/parser/tandem.so
+    echo "test: no parser/tandem.so; run scripts/install.fish --treesitter PATH first" >&2
+    exit 2
+end
+
+set -l specs (find $root/test/spec -name '*_spec.lua' | sort)
+if test -n "$filter"
+    set specs (string match -r ".*$filter.*" $specs)
+end
+if test (count $specs) -eq 0
+    echo "test: no spec matches '$filter'" >&2
+    exit 2
+end
+
+set -l failed 0
+set -l total 0
+for spec in $specs
+    set total (math $total + 1)
+    echo "== "(basename $spec)
+    nvim --headless -n -i NONE -u $root/test/minimal_init.lua -c "lua require('test.harness').run_file('$spec')" 2>&1
+    set -l status_code $status
+    if test $status_code -ne 0
+        set failed (math $failed + 1)
+    end
+end
+
+echo
+if test $failed -eq 0
+    echo "test: $total spec files passed"
+    exit 0
+else
+    echo "test: $failed of $total spec files failed" >&2
+    exit 1
+end

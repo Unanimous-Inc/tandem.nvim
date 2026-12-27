@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- a headless test suite (`scripts/test.fish`) covering filetype detection,
+  buffer options, parser and query loading, formatter discovery and
+  `format_buffer`, `tdm-lsp` diagnostics and formatting, `:checkhealth tandem`,
+  the user commands, `scripts/verify.fish` and `scripts/install.fish`.
+
 ## v0.1.0
 
 First release. Tandem (`.tdm`) support for Neovim:
