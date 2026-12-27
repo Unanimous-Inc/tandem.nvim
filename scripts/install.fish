@@ -113,21 +113,36 @@ mkdir -p $site/ftdetect $site/ftplugin $site/indent $site/plugin $site/lua $site
 # ---- the text ------------------------------------------------------------
 
 if test $copy_mode -eq 1
+    rm -rf $site/ftdetect/tdm.lua $site/ftplugin/tdm.lua $site/indent/tdm.lua $site/plugin/tandem.lua
+    rm -rf $site/lua/tandem $site/queries/tandem
     cp $root/ftdetect/tdm.lua $site/ftdetect/tdm.lua
     cp $root/ftplugin/tdm.lua $site/ftplugin/tdm.lua
     cp $root/indent/tdm.lua $site/indent/tdm.lua
     cp $root/plugin/tandem.lua $site/plugin/tandem.lua
-    rm -rf $site/lua/tandem $site/queries/tandem
     cp -r $root/lua/tandem $site/lua/tandem
     cp -r $root/queries/tandem $site/queries/tandem
+    for path in ftdetect/tdm.lua ftplugin/tdm.lua indent/tdm.lua plugin/tandem.lua lua/tandem/init.lua queries/tandem/highlights.scm
+        if not test -f $site/$path
+            echo "tdm-install: FAILED to copy $site/$path" >&2
+            exit 1
+        end
+    end
     echo "copied the plugin"
 else
+    rm -rf $site/ftdetect/tdm.lua $site/ftplugin/tdm.lua $site/indent/tdm.lua $site/plugin/tandem.lua
+    rm -rf $site/lua/tandem $site/queries/tandem
     ln -sf $root/ftdetect/tdm.lua $site/ftdetect/tdm.lua
     ln -sf $root/ftplugin/tdm.lua $site/ftplugin/tdm.lua
     ln -sf $root/indent/tdm.lua $site/indent/tdm.lua
     ln -sf $root/plugin/tandem.lua $site/plugin/tandem.lua
     ln -sfn $root/lua/tandem $site/lua/tandem
     ln -sfn $root/queries/tandem $site/queries/tandem
+    for path in ftdetect/tdm.lua ftplugin/tdm.lua indent/tdm.lua plugin/tandem.lua lua/tandem queries/tandem
+        if not test -L $site/$path
+            echo "tdm-install: FAILED to link $site/$path" >&2
+            exit 1
+        end
+    end
     echo "linked the plugin"
 end
 

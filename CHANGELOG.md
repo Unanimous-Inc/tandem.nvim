@@ -57,6 +57,9 @@
   for `--help`, rejects unknown options, runs Neovim without swap or shada
   files, handles paths with spaces, and exits 1 with the error when the probe
   fails instead of leaving Neovim open.
+- `scripts/install.fish` replaces a previous link install when run with
+  `--copy` and a previous copy install when linking, and fails when a file or
+  link cannot be placed instead of reporting success.
 
 ## v0.1.0
 
