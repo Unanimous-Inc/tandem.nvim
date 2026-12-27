@@ -180,7 +180,11 @@ end
 local started = {}
 
 function M.start_lsp(buf)
-  if not M.config.lsp or started[buf] then
+  if not M.config.lsp then
+    return
+  end
+  local existing = started[buf]
+  if existing and vim.lsp.get_client_by_id(existing) then
     return
   end
   local command = M.lsp_command()
@@ -191,8 +195,7 @@ function M.start_lsp(buf)
   if name == '' then
     return
   end
-  started[buf] = true
-  vim.lsp.start({
+  started[buf] = vim.lsp.start({
     name = 'tdm-lsp',
     cmd = command,
     root_dir = compat.fs_root(buf, { '.git', 'package.tdm' }) or vim.fs.dirname(name),
@@ -240,6 +243,12 @@ end
 
 function M.setup(opts)
   M.config = vim.tbl_deep_extend('force', M.config, opts or {})
+  if not M.config.lsp then
+    for _, client in ipairs(compat.lsp_clients({ name = 'tdm-lsp' })) do
+      client:stop(true)
+    end
+    started = {}
+  end
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].filetype == 'tdm' then
       M.attach(buf)

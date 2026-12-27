@@ -60,6 +60,9 @@
 - `scripts/install.fish` replaces a previous link install when run with
   `--copy` and a previous copy install when linking, and fails when a file or
   link cannot be placed instead of reporting success.
+- `start_lsp` restarts `tdm-lsp` when the previous client is gone and does not
+  start a second client while one is running; `setup({ lsp = false })` stops
+  running clients and `setup({ lsp = true })` starts them again.
 
 ## v0.1.0
 
