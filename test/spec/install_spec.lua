@@ -132,6 +132,27 @@ h.describe('scripts/install.fish', function()
       h.ok(vim.uv.fs_stat(copy .. '/scripts/data') == nil, 'the script must not create data under scripts/')
     end)
   end)
+
+  h.it('resolves a relative --treesitter path from the caller directory', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      vim.fn.delete(copy .. '/parser', 'rf')
+      local grammar = dir .. '/grammar'
+      vim.fn.mkdir(grammar .. '/src', 'p')
+      helpers.write(grammar .. '/src/parser.c', 'int tandem_dummy(void) { return 0; }\n')
+      local result = vim.system({
+        'fish',
+        copy .. '/scripts/install.fish',
+        '--treesitter',
+        'grammar',
+        '--data-dir',
+        'data',
+        '--no-lsp-links',
+      }, { cwd = dir, text = true }):wait()
+      h.equal(result.code, 0, 'install.fish failed: ' .. tostring(result.stderr))
+      h.ok(vim.uv.fs_stat(dir .. '/data/site/parser/tandem.so') ~= nil, 'expected the built parser in the site tree')
+    end)
+  end)
 end)
 
 h.run()
