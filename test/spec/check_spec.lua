@@ -78,6 +78,36 @@ h.describe('tandem check and lint', function()
       end)
     end)
   end)
+
+  h.it('streams check errors into the quickfix list with error type', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler = fake_compiler(
+          dir,
+          '#!/bin/sh\nprintf "app.tdm:2:3: Type error: nope\\n" >&2\nexit 1\n'
+        )
+        tandem.config.compiler = compiler
+        local path = helpers.write(dir .. '/app.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        local job = tandem.check(buf)
+        h.ok(type(job) == 'number' and job > 0, 'expected a job id, got ' .. vim.inspect(job))
+        vim.fn.jobwait({ job }, 5000)
+        local ready = helpers.wait_for(function()
+          return #vim.fn.getqflist() >= 1
+        end, 5000)
+        h.ok(ready, 'expected quickfix entries, got ' .. vim.inspect(vim.fn.getqflist()))
+        local qf = vim.fn.getqflist({ title = 1 })
+        h.equal(qf.title, 'TandemCheck')
+        local item = vim.fn.getqflist()[1]
+        h.equal(item.lnum, 2)
+        h.equal(item.col, 3)
+        h.equal(item.text, 'Type error: nope')
+        h.equal(item.type, 'E')
+        close_quickfix()
+      end)
+    end)
+  end)
 end)
 
 h.run()
