@@ -1,0 +1,134 @@
+local h = require('test.harness')
+local helpers = require('test.helpers')
+
+local root = vim.g.tandem_test_root
+
+local function capture_health()
+  local calls = {}
+  local original = vim.health
+  vim.health = {
+    start = function(message)
+      calls[#calls + 1] = { kind = 'start', message = message }
+    end,
+    ok = function(message)
+      calls[#calls + 1] = { kind = 'ok', message = message }
+    end,
+    info = function(message)
+      calls[#calls + 1] = { kind = 'info', message = message }
+    end,
+    warn = function(message)
+      calls[#calls + 1] = { kind = 'warn', message = message }
+    end,
+    error = function(message)
+      calls[#calls + 1] = { kind = 'error', message = message }
+    end,
+  }
+  local ok, err = pcall(require('tandem.health').check)
+  vim.health = original
+  if not ok then
+    error(err, 0)
+  end
+  return calls
+end
+
+local function find(calls, kind, needle)
+  for _, call in ipairs(calls) do
+    if call.kind == kind and call.message:find(needle, 1, true) then
+      return call
+    end
+  end
+  return nil
+end
+
+local function with_config(fn)
+  local tandem = require('tandem')
+  local saved = vim.deepcopy(tandem.config)
+  local saved_path = vim.env.PATH
+  local ok, err = xpcall(fn, debug.traceback)
+  tandem.config = saved
+  vim.env.PATH = saved_path
+  if not ok then
+    error(err, 0)
+  end
+end
+
+local function fake_tools(dir)
+  local compiler = helpers.executable(dir .. '/tandem', '#!/bin/sh\necho "tandem 9.9.9"\n')
+  local formatter = helpers.executable(dir .. '/tdm-fmt', '#!/bin/sh\ncat\n')
+  return compiler, formatter
+end
+
+h.describe(':checkhealth tandem', function()
+  h.it('reports every requirement as ok with the tools it found', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local compiler, formatter = fake_tools(dir)
+        local tandem = require('tandem')
+        tandem.config.compiler = compiler
+        tandem.config.formatter = { formatter }
+        tandem.config.lsp_command = { 'node', root .. '/bin/tdm-lsp.mjs' }
+        local calls = capture_health()
+        h.equal(calls[1].kind, 'start')
+        h.equal(calls[1].message, 'tandem: Neovim integration')
+        h.ok(find(calls, 'ok', 'ftdetect/tdm.lua found'), 'expected the filetype line to be ok')
+        h.ok(find(calls, 'ok', 'parser found'), 'expected the parser line to be ok')
+        h.ok(find(calls, 'ok', 'query highlights loaded'), 'expected the highlights line to be ok')
+        h.ok(find(calls, 'ok', 'query folds loaded'), 'expected the folds line to be ok')
+        h.ok(find(calls, 'ok', 'formatter: ' .. formatter), 'expected the formatter line to name the tool')
+        h.ok(find(calls, 'ok', 'tdm-lsp: node'), 'expected the language server line to name the command')
+        h.ok(find(calls, 'info', 'tandem 9.9.9'), 'expected the compiler version line')
+        h.equal(find(calls, 'error', ''), nil, 'no line should be an error')
+      end)
+    end)
+  end)
+
+  h.it('names the fix when the formatter is not executable', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local compiler = fake_tools(dir)
+        local tandem = require('tandem')
+        tandem.config.compiler = compiler
+        tandem.config.formatter = { dir .. '/missing-tdm-fmt' }
+        tandem.config.lsp_command = { 'node', root .. '/bin/tdm-lsp.mjs' }
+        local calls = capture_health()
+        h.ok(find(calls, 'error', 'formatter not executable'), 'expected an error line for the formatter')
+        h.ok(find(calls, 'info', 'fix: '), 'expected a fix line for the formatter')
+      end)
+    end)
+  end)
+
+  h.it('says the language server is disabled when lsp = false', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local compiler, formatter = fake_tools(dir)
+        local tandem = require('tandem')
+        tandem.config.compiler = compiler
+        tandem.config.formatter = { formatter }
+        tandem.config.lsp = false
+        local calls = capture_health()
+        h.ok(
+          find(calls, 'info', 'tdm-lsp: disabled by configuration'),
+          'expected the disabled line'
+        )
+      end)
+    end)
+  end)
+
+  h.it('reports a missing language server with the fix', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local compiler, formatter = fake_tools(dir)
+        local tandem = require('tandem')
+        tandem.config.compiler = compiler
+        tandem.config.formatter = { formatter }
+        tandem.config.lsp_command = nil
+        vim.env.PATH = dir
+        local calls = capture_health()
+        h.ok(find(calls, 'error', 'tdm-lsp not found'), 'expected an error line for the language server')
+        h.ok(find(calls, 'info', 'fix: '), 'expected a fix line for the language server')
+      end)
+    end)
+  end)
+end)
+
+h.run()
