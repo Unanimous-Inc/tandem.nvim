@@ -52,6 +52,21 @@ h.describe('tandem.statusline', function()
     end)
   end)
 
+  h.it('reports fmt for a formatter path string from setup()', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler, formatter = fake_tools(dir)
+        tandem.config.lsp = false
+        tandem.config.compiler = compiler
+        tandem.config.formatter = formatter
+        local path = helpers.write(dir .. '/sample.tdm', { 'fn main(): void {}' })
+        helpers.open(path)
+        h.equal(tandem.statusline(), 'tdm fmt')
+      end)
+    end)
+  end)
+
   h.it('reports lsp when a tdm-lsp client is attached', function()
     with_config(function()
       helpers.with_tempdir(function(dir)
