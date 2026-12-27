@@ -8,9 +8,11 @@
 -- opens and edits.
 --
 -- Where the compiler is looked for, in this order:
---   1. $TANDEM_BIN
---   2. the `tandem` binary on $PATH
---   3. the checkout paths this plugin's own tests use
+--   1. setup({ compiler = ... })
+--   2. $TANDEM_BIN
+--   3. vim.g.tandem_bin
+--   4. the `tandem` binary on $PATH
+--   5. the checkout paths this plugin's own tests use
 -- The formatter and the language server are found the same way, and
 -- :checkhealth tandem prints which one was used.
 
@@ -55,6 +57,9 @@ function M.compiler_path()
   if M.config.compiler then
     return M.config.compiler
   end
+  if vim.env.TANDEM_BIN and vim.env.TANDEM_BIN ~= '' then
+    return vim.env.TANDEM_BIN
+  end
   if vim.g.tandem_bin and vim.g.tandem_bin ~= '' then
     return vim.g.tandem_bin
   end
@@ -65,6 +70,8 @@ function M.compiler_path()
   return first_executable({
     vim.fn.expand('~/projects/tandem/bin/tandem'),
     vim.fn.expand('~/Projects/tandem/bin/tandem'),
+    vim.fn.expand('~/.capy/projects/tandem/tandem/bin/tandem'),
+    vim.fn.expand('~/tandem/bin/tandem'),
   })
 end
 
