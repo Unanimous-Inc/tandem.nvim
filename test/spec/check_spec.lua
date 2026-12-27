@@ -108,6 +108,36 @@ h.describe('tandem check and lint', function()
       end)
     end)
   end)
+
+  h.it('streams lint warnings into the quickfix list with warning type', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler = fake_compiler(
+          dir,
+          '#!/bin/sh\nprintf "app.tdm:3:1: warning: unused binding [unused-binding]\\n" >&2\nexit 0\n'
+        )
+        tandem.config.compiler = compiler
+        local path = helpers.write(dir .. '/app.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        local job = tandem.lint(buf)
+        h.ok(type(job) == 'number' and job > 0, 'expected a job id, got ' .. vim.inspect(job))
+        vim.fn.jobwait({ job }, 5000)
+        local ready = helpers.wait_for(function()
+          return #vim.fn.getqflist() >= 1
+        end, 5000)
+        h.ok(ready, 'expected quickfix entries, got ' .. vim.inspect(vim.fn.getqflist()))
+        local qf = vim.fn.getqflist({ title = 1 })
+        h.equal(qf.title, 'TandemLint')
+        local item = vim.fn.getqflist()[1]
+        h.equal(item.lnum, 3)
+        h.equal(item.col, 1)
+        h.equal(item.text, 'unused binding [unused-binding]')
+        h.equal(item.type, 'W')
+        close_quickfix()
+      end)
+    end)
+  end)
 end)
 
 h.run()
