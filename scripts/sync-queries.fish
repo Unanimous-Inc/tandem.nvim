@@ -21,21 +21,29 @@ set -l check 0
 for i in (seq (count $argv))
     switch $argv[$i]
         case --treesitter
-            set treesitter (realpath $argv[(math $i + 1)])
+            if test (count $argv) -lt (math $i + 1)
+                echo "sync-queries: --treesitter needs a path" >&2
+                exit 2
+            end
+            set treesitter (realpath $argv[(math $i + 1)] 2>/dev/null)
         case --check
             set check 1
+        case -h --help
+            printf 'Usage: scripts/sync-queries.fish [--treesitter PATH] [--check]\n'
+            exit 0
     end
 end
+
 if test -z "$treesitter"
     if set -q TANDEM_TREESITTER
-        set treesitter (realpath $TANDEM_TREESITTER)
+        set treesitter (realpath $TANDEM_TREESITTER 2>/dev/null)
     else if test -d $root/../tandem-treesitter
         set treesitter (realpath $root/../tandem-treesitter)
     end
 end
 
-if not test -d $treesitter/queries
-    echo "sync-queries: no $treesitter/queries" >&2
+if test -z "$treesitter"; or not test -d $treesitter/queries
+    echo "sync-queries: no $treesitter/queries; pass --treesitter PATH" >&2
     exit 1
 end
 
