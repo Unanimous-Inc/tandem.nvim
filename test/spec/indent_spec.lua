@@ -217,6 +217,40 @@ h.describe('indenting a Tandem buffer', function()
       '}',
     })
   end)
+
+  h.it('does not treat a destructuring brace as a block', function()
+    local result = reindent({
+      'fn f(): void {',
+      'for (const { id, ok } of recs) {',
+      'if (ok) ids += id;',
+      '}',
+      '}',
+    })
+    h.equal(result, {
+      'fn f(): void {',
+      '  for (const { id, ok } of recs) {',
+      '    if (ok) ids += id;',
+      '  }',
+      '}',
+    })
+  end)
+
+  h.it('indents a multi-line object literal by its brace', function()
+    local result = reindent({
+      'fn f(): void {',
+      'const obj = {',
+      'a: 1,',
+      '};',
+      '}',
+    })
+    h.equal(result, {
+      'fn f(): void {',
+      '  const obj = {',
+      '    a: 1,',
+      '  };',
+      '}',
+    })
+  end)
 end)
 
 h.run()

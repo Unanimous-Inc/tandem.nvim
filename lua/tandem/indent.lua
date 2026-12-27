@@ -102,6 +102,42 @@ local function new_state()
   }
 end
 
+local OBJECT_KEYWORDS = {
+  ['return'] = true,
+  ['throw'] = true,
+  ['case'] = true,
+  ['yield'] = true,
+  ['import'] = true,
+  ['export'] = true,
+  ['let'] = true,
+  ['const'] = true,
+  ['typeof'] = true,
+  ['await'] = true,
+  ['in'] = true,
+  ['of'] = true,
+  ['instanceof'] = true,
+  ['delete'] = true,
+}
+
+local function brace_is_block(prev, is_case)
+  if not prev then
+    return true
+  end
+  if prev.type == 'punc' then
+    if is_case and prev.text == ':' then
+      return true
+    end
+    return prev.text == ')' or prev.text == '}' or prev.text == ';' or prev.text == '{'
+  end
+  if prev.type == 'op' then
+    return prev.text == '=>'
+  end
+  if prev.type == 'kw' then
+    return not OBJECT_KEYWORDS[prev.text]
+  end
+  return true
+end
+
 local function top_switch(state)
   for i = #state.frames, 1, -1 do
     if state.frames[i].is_switch then
@@ -252,13 +288,17 @@ local function scan_line(line, state)
       prev = { type = 'num', text = '0' }
       i = j
     elseif c == '{' then
-      local kind = 'block'
+      local kind = 'paren'
       if state.pending_switch and state.paren_depth == state.switch_paren_depth then
         kind = 'switch'
         state.pending_switch = false
+      elseif brace_is_block(prev, info.is_case) then
+        kind = 'block'
       end
       info.events[#info.events + 1] = { op = 'open', kind = kind }
-      info.opens_block = true
+      if kind ~= 'paren' then
+        info.opens_block = true
+      end
       state.regex_allowed = true
       prev = { type = 'punc', text = '{' }
       i = i + 1
