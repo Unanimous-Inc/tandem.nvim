@@ -90,7 +90,7 @@ queries and starts tree-sitter itself.
 | Filetype | `tdm`, from the extension, bridged to the tree-sitter language `tandem` |
 | Highlighting | keywords, types, functions, properties, literals, operators, builtins |
 | Folding | `foldmethod=expr` over blocks, literals, argument and parameter lists |
-| Indent | bracket depth, with strings and comments stripped first, two spaces |
+| Indent | bracket depth over blocks, parens and literals, matching `tandem fmt` for `} else {`, switch case bodies and arrow blocks; strings, templates, regexes and comments are skipped; two spaces |
 | Comments | `// %s`; `/* */` for blocks |
 | Formatting | `gq`, `:TandemFormat`, and `format_on_save` when you ask for it |
 | Diagnostics | `tdm-lsp` over stdio: `tandem check` errors and `tandem lint` warnings |
