@@ -462,6 +462,22 @@ function M.test(buf, args)
   return start_job(command, cwd, 'TandemTest')
 end
 
+function M.check(buf, args)
+  local command, err = M.check_command(buf, args)
+  if not command then
+    return false, err
+  end
+  return start_job(command, vim.fs.dirname(command[#command]), 'TandemCheck')
+end
+
+function M.lint(buf, args)
+  local command, err = M.lint_command(buf, args)
+  if not command then
+    return false, err
+  end
+  return start_job(command, vim.fs.dirname(command[#command]), 'TandemLint')
+end
+
 -- Conform.nvim reads its formatters from a table; this adds Tandem to it when
 -- conform is installed, so `formatters_by_ft = { tdm = { 'tandem' } }` works
 -- without the user writing a formatter function.
