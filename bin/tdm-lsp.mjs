@@ -367,10 +367,14 @@ function collectImport(tokens, i, imports) {
   const first = tokens[i + 1];
   if (!first) return;
   let source = null;
+  let sourceToken = null;
   let end = i + 1;
   for (; end < tokens.length; end++) {
     const t = tokens[end];
-    if (t.type === 'string') source = t.text;
+    if (t.type === 'string') {
+      source = t.text;
+      sourceToken = t;
+    }
     if (t.type === 'punct' && t.text === ';') break;
     if (t.line > tokens[i].line + 5) break;
   }
@@ -393,7 +397,7 @@ function collectImport(tokens, i, imports) {
           localToken = tokens[k + 2];
           k += 2;
         }
-        imports.set(local, { importedName, source, token: localToken, kind: 'named' });
+        imports.set(local, { importedName, source, sourceToken, token: localToken, kind: 'named' });
       }
       k++;
     }
@@ -410,6 +414,7 @@ function collectImport(tokens, i, imports) {
       imports.set(tokens[i + 3].text, {
         importedName: '*',
         source,
+        sourceToken,
         token: tokens[i + 3],
         kind: 'namespace',
       });
@@ -417,7 +422,13 @@ function collectImport(tokens, i, imports) {
     return;
   }
   if (first.type === 'identifier') {
-    imports.set(first.text, { importedName: 'default', source, token: first, kind: 'default' });
+    imports.set(first.text, {
+      importedName: 'default',
+      source,
+      sourceToken,
+      token: first,
+      kind: 'default',
+    });
   }
 }
 
@@ -923,6 +934,7 @@ class Server {
               referencesProvider: true,
               documentHighlightProvider: true,
               completionProvider: true,
+              documentLinkProvider: { resolveProvider: false },
               renameProvider: { prepareProvider: true },
               documentSymbolProvider: true,
               signatureHelpProvider: { triggerCharacters: ['(', ','] },
@@ -989,6 +1001,10 @@ class Server {
       }
       case 'textDocument/documentHighlight': {
         this.send({ id, result: this.documentHighlights(params) });
+        return;
+      }
+      case 'textDocument/documentLink': {
+        this.send({ id, result: this.documentLinks(params) });
         return;
       }
       case 'textDocument/completion': {
@@ -1306,6 +1322,36 @@ class Server {
         a.range.start.character - b.range.start.character
     );
     return highlights;
+  }
+
+  documentLinks(params) {
+    const uri = params && params.textDocument ? params.textDocument.uri : null;
+    if (!uri) return null;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const file = filePath(uri);
+    const links = [];
+    const seen = new Set();
+    for (const imported of analysis.imports.values()) {
+      const token = imported.sourceToken;
+      if (!token) continue;
+      const key = `${token.line}:${token.character}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const link = { range: tokenRange(token), tooltip: `Open ${imported.source}` };
+      if (file) {
+        const target = resolveImport(file, imported.source);
+        if (target) link.target = pathToFileURL(target).href;
+      }
+      links.push(link);
+    }
+    links.sort(
+      (a, b) =>
+        a.range.start.line - b.range.start.line ||
+        a.range.start.character - b.range.start.character
+    );
+    return links;
   }
 
   completions(params) {

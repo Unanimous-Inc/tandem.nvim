@@ -2338,6 +2338,234 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('advertises document links', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', { 'fn main(): void {}' })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local advertised = helpers.wait_for(function()
+        return client.server_capabilities.documentLinkProvider ~= nil
+      end, TIMEOUT)
+      h.ok(advertised, 'tdm-lsp did not advertise documentLinkProvider')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('links a named import to the imported file', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area } from "./lib/geometry.tdm";',
+        'println(area(2));',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentLink', {
+        textDocument = { uri = uri },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentLink request failed: ' .. vim.inspect(response))
+      local links = response.result
+      h.equal(#links, 1, 'expected one import link, got ' .. vim.inspect(links))
+      h.equal(links[1].range.start.line, 0)
+      h.equal(links[1].range.start.character, 21)
+      h.equal(links[1].range['end'].character, 41)
+      h.equal(links[1].target, vim.uri_from_fname(dir .. '/lib/geometry.tdm'))
+      h.contains(links[1].tooltip, './lib/geometry.tdm')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('links every import statement in order', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+      })
+      helpers.write(dir .. '/lib/version.tdm', {
+        'export default fn version(): string { return "1"; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area } from "./lib/geometry.tdm";',
+        'import version from "./lib/version.tdm";',
+        'import * as geo from "./lib/geometry.tdm";',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentLink', {
+        textDocument = { uri = uri },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentLink request failed: ' .. vim.inspect(response))
+      local links = response.result
+      h.equal(#links, 3, 'expected one link per import statement, got ' .. vim.inspect(links))
+      h.equal(links[1].range.start.line, 0)
+      h.equal(links[1].target, vim.uri_from_fname(dir .. '/lib/geometry.tdm'))
+      h.equal(links[2].range.start.line, 1)
+      h.equal(links[2].target, vim.uri_from_fname(dir .. '/lib/version.tdm'))
+      h.equal(links[3].range.start.line, 2)
+      h.equal(links[3].target, vim.uri_from_fname(dir .. '/lib/geometry.tdm'))
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns a link without a target for a missing import', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { x } from "./missing.tdm";',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentLink', {
+        textDocument = { uri = uri },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentLink request failed: ' .. vim.inspect(response))
+      local links = response.result
+      h.equal(#links, 1, 'expected one link for the import, got ' .. vim.inspect(links))
+      h.equal(links[1].range.start.character, 18)
+      h.equal(links[1].range['end'].character, 33)
+      h.equal(links[1].target, nil)
+      h.contains(links[1].tooltip, './missing.tdm')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns one link for several names imported from the same file', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+        'export fn perimeter(r: number): number { return r * 2; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area, perimeter } from "./lib/geometry.tdm";',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentLink', {
+        textDocument = { uri = uri },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentLink request failed: ' .. vim.inspect(response))
+      h.equal(#response.result, 1, 'expected one link for the shared source, got ' .. vim.inspect(response.result))
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns an empty list for a file with no imports', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void {}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentLink', {
+        textDocument = { uri = uri },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentLink request failed: ' .. vim.inspect(response))
+      h.equal(#response.result, 0)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns nil for document links of a missing file', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', SAMPLE)
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/documentLink', {
+        textDocument = { uri = vim.uri_from_fname(dir .. '/missing.tdm') },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentLink request failed: ' .. vim.inspect(response))
+      h.equal(response.result, nil)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('links an import without the .tdm extension', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area } from "./lib/geometry";',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentLink', {
+        textDocument = { uri = uri },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentLink request failed: ' .. vim.inspect(response))
+      local links = response.result
+      h.equal(#links, 1, 'expected one link for the import, got ' .. vim.inspect(links))
+      h.equal(links[1].range.start.character, 21)
+      h.equal(links[1].range['end'].character, 37)
+      h.equal(links[1].target, vim.uri_from_fname(dir .. '/lib/geometry.tdm'))
+      stop(client_id)
+    end)
+  end)
+
+  h.it('links an import that resolves to a directory index', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/index.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area } from "./lib";',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentLink', {
+        textDocument = { uri = uri },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentLink request failed: ' .. vim.inspect(response))
+      local links = response.result
+      h.equal(#links, 1, 'expected one link for the import, got ' .. vim.inspect(links))
+      h.equal(links[1].range.start.character, 21)
+      h.equal(links[1].range['end'].character, 28)
+      h.equal(links[1].target, vim.uri_from_fname(dir .. '/lib/index.tdm'))
+      stop(client_id)
+    end)
+  end)
+
+  h.it('links a single-quoted import', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        "import { area } from './lib/geometry.tdm';",
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentLink', {
+        textDocument = { uri = uri },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentLink request failed: ' .. vim.inspect(response))
+      local links = response.result
+      h.equal(#links, 1, 'expected one link for the import, got ' .. vim.inspect(links))
+      h.equal(links[1].range.start.character, 21)
+      h.equal(links[1].range['end'].character, 41)
+      h.equal(links[1].target, vim.uri_from_fname(dir .. '/lib/geometry.tdm'))
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
