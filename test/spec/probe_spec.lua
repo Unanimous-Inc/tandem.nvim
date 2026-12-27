@@ -44,13 +44,16 @@ h.describe('scripts/probe.lua', function()
       vim.fn.mkdir(bin, 'p')
       local linked = vim.system({ 'ln', '-sf', root .. '/bin/tdm-lsp.mjs', bin .. '/tdm-lsp' }, { text = true }):wait()
       h.equal(linked.code, 0, 'could not link tdm-lsp: ' .. tostring(linked.stderr))
-      local saved_path = vim.env.PATH
-      vim.env.PATH = bin .. ':' .. saved_path
-      local ok, result = pcall(probe, path)
-      vim.env.PATH = saved_path
-      if not ok then
-        error(result, 0)
-      end
+      local result = vim
+        .system({
+          'env',
+          'PATH=' .. bin .. ':' .. vim.env.PATH,
+          'fish',
+          root .. '/scripts/verify.fish',
+          path,
+          '--clean',
+        }, { text = true })
+        :wait()
       h.equal(result.code, 0, 'verify.fish failed: ' .. tostring(result.stderr))
       h.contains(result.stdout, 'lsp caps:      ')
       h.contains(result.stdout, 'hoverProvider')
