@@ -88,6 +88,10 @@
 - `tandem.statusline()` returns a compact statusline component for Tandem
   buffers (`tdm`, `lsp`, `fmt`, `!parser`, `!compiler`) and an empty string
   elsewhere.
+- `:TandemRun` and `:TandemTest` run the current file with `tandem run` or the
+  project test suite with `tandem test`, stream stdout/stderr into the
+  quickfix list, parse `file:line:col: message` entries, and report an unsaved
+  buffer or missing compiler before starting.
 
 ## v0.1.0
 
