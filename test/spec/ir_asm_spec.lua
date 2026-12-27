@@ -107,6 +107,33 @@ h.describe('tandem ir and asm', function()
       end)
     end)
   end)
+
+  h.it('opens asm output in a scratch buffer', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler = fake_compiler(
+          dir,
+          '#!/bin/sh\nprintf ".globl main\\n"\nprintf "main:\\n"\nprintf "  ret\\n"\nexit 0\n'
+        )
+        tandem.config.compiler = compiler
+        local path = helpers.write(dir .. '/app.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        local out = tandem.asm(buf)
+        h.ok(type(out) == 'number' and vim.api.nvim_buf_is_valid(out), 'expected an output buffer, got ' .. vim.inspect(out))
+        h.equal(vim.bo[out].buftype, 'nofile')
+        h.equal(vim.bo[out].modifiable, false)
+        h.equal(vim.bo[out].filetype, 'tandem-asm')
+        h.equal(vim.api.nvim_buf_get_lines(out, 0, -1, false), {
+          '.globl main',
+          'main:',
+          '  ret',
+        })
+        h.contains(vim.api.nvim_buf_get_name(out), 'app.tdm')
+        pcall(vim.api.nvim_buf_delete, out, { force = true })
+      end)
+    end)
+  end)
 end)
 
 h.run()
