@@ -158,6 +158,25 @@ h.describe('tree-sitter parser and queries', function()
     h.ok(has(variables, 'x'), 'expected x to be highlighted as a variable')
     h.ok(has(variables, 'y'), 'expected y to be highlighted as a variable')
   end)
+
+  h.it('highlights extern declarations and unsafe blocks', function()
+    local found = captures({
+      'extern "m" fn cos(x: f64): f64;',
+      'extern load "libz.so.1" fn zlibVersion(): cstring;',
+      'unsafe {',
+      '  let x = 1;',
+      '}',
+    }, 'highlights')
+    h.ok(has(found.keyword, 'extern'), 'expected extern to be a keyword')
+    h.ok(has(found.keyword, 'load'), 'expected load to be a keyword')
+    h.ok(has(found.keyword, 'unsafe'), 'expected unsafe to be a keyword')
+    h.ok(has(found['string.special'], '"m"'), 'expected the extern library to be a special string')
+    h.ok(has(found.function, 'cos'), 'expected cos to be a function')
+    h.ok(has(found.function, 'zlibVersion'), 'expected zlibVersion to be a function')
+    h.ok(has(found['variable.parameter'], 'x'), 'expected the extern parameter to be a parameter')
+    h.ok(has(found['type.builtin'], 'f64'), 'expected f64 to be a builtin type')
+    h.ok(has(found['type.builtin'], 'cstring'), 'expected cstring to be a builtin type')
+  end)
 end)
 
 h.run()
