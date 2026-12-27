@@ -1128,6 +1128,42 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('answers signature help for a local function call', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number {',
+        '  return a + b;',
+        '}',
+        'const value = add(1, 2);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local function signature(line, character)
+        local response = client:request_sync('textDocument/signatureHelp', {
+          textDocument = { uri = uri },
+          position = { line = line, character = character },
+        }, TIMEOUT, buf)
+        h.ok(response ~= nil and response.err == nil, 'signatureHelp request failed: ' .. vim.inspect(response))
+        return response.result
+      end
+      local first = signature(3, 18)
+      h.ok(first ~= nil, 'signature help returned nil')
+      h.equal(#first.signatures, 1)
+      h.equal(first.signatures[1].label, 'fn add(a: number, b: number): number')
+      h.equal(#first.signatures[1].parameters, 2)
+      h.equal(first.signatures[1].parameters[1].label, 'a: number')
+      h.equal(first.signatures[1].parameters[2].label, 'b: number')
+      h.equal(first.activeSignature, 0)
+      h.equal(first.activeParameter, 0)
+      local second = signature(3, 21)
+      h.ok(second ~= nil, 'signature help returned nil on the second argument')
+      h.equal(second.activeParameter, 1)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
