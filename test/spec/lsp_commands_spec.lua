@@ -234,6 +234,24 @@ h.describe('tandem lsp commands', function()
       end)
     end)
   end)
+
+  h.it(':TandemLspRestart reports when lsp is disabled', function()
+    with_lsp_config(function()
+      local tandem = require('tandem')
+      tandem.config.lsp = false
+      local messages = {}
+      local original_notify = vim.notify
+      vim.notify = function(message, level)
+        messages[#messages + 1] = { message = message, level = level }
+      end
+      local ok, err = pcall(vim.cmd, 'TandemLspRestart')
+      vim.notify = original_notify
+      h.ok(ok, 'command raised: ' .. tostring(err))
+      h.equal(#messages, 1)
+      h.contains(messages[1].message, 'disabled')
+      h.equal(messages[1].level, vim.log.levels.ERROR)
+    end)
+  end)
 end)
 
 h.run()
