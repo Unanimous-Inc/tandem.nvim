@@ -2144,6 +2144,42 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('completes imported bindings', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+      })
+      helpers.write(dir .. '/lib/version.tdm', {
+        'export default fn version(): string { return "1"; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area as shape } from "./lib/geometry.tdm";',
+        'import version from "./lib/version.tdm";',
+        'println(shape(2));',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = uri },
+        position = { line = 2, character = 0 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local items = response.result.items
+      local shape = completion_item(items, 'shape')
+      h.ok(shape ~= nil, 'expected the imported alias in completion items')
+      h.equal(shape.kind, 3)
+      h.contains(shape.detail, 'from ./lib/geometry.tdm')
+      local version = completion_item(items, 'version')
+      h.ok(version ~= nil, 'expected the default import in completion items')
+      h.equal(version.kind, 3)
+      h.contains(version.detail, 'from ./lib/version.tdm')
+      h.equal(completion_item(items, 'area'), nil, 'expected only the local alias, not the imported name')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
