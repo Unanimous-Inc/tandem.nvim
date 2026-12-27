@@ -20,7 +20,7 @@ else if command -q tandem
 else
     for candidate in $HOME/projects/tandem/bin/tandem $HOME/Projects/tandem/bin/tandem \
             $HOME/.capy/projects/tandem/tandem/bin/tandem $HOME/tandem/bin/tandem
-        if test -x $candidate
+        if test -f $candidate; and test -x $candidate
             set bin $candidate
             break
         end
@@ -29,6 +29,10 @@ end
 
 if test -z "$bin"
     echo "tdm-fmt: no tandem binary found; set TANDEM_BIN to one" >&2
+    exit 2
+end
+if not test -f "$bin"; or not test -x "$bin"
+    echo "tdm-fmt: tandem binary not executable: $bin" >&2
     exit 2
 end
 
