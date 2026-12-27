@@ -19,6 +19,21 @@ local function report(ok, detail, fix)
   end
 end
 
+local function needs_node(command)
+  if command[1] == 'node' then
+    return true
+  end
+  if command[1] == 'tdm-lsp' then
+    local path = vim.fn.exepath('tdm-lsp')
+    if path == '' then
+      return false
+    end
+    local first = vim.fn.readfile(path, '', 1)[1]
+    return first ~= nil and first:find('node', 1, true) ~= nil
+  end
+  return false
+end
+
 function M.check()
   local tandem = require('tandem')
 
@@ -78,6 +93,12 @@ function M.check()
       false,
       'tdm-lsp not found: no diagnostics, no formatting from the server',
       'put tdm-lsp on $PATH (scripts/install.fish links it into ~/.local/bin) or set lsp_command'
+    )
+  elseif needs_node(lsp) and vim.fn.executable('node') ~= 1 then
+    report(
+      false,
+      'tdm-lsp needs node: node is not executable',
+      'install node or set lsp_command to a server that runs without it'
     )
   else
     local client_ok = #compat.lsp_clients({ name = 'tdm-lsp' }) > 0
