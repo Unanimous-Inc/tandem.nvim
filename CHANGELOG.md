@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `:TandemBuild [args...]` compiles the current saved `.tdm` file with
+  `tandem build [args] <file>`, passing compiler options before the file,
+  streaming stdout and stderr into the quickfix list, parsing
+  `file:line:col: message` entries, opening the quickfix window, and reporting
+  a non-zero exit. An unsaved or unnamed buffer or a missing/non-executable
+  compiler is reported before any job starts.
 - `tdm-lsp` advertises `documentLinkProvider` and answers
   `textDocument/documentLink` for import source strings, resolving `.tdm` and
   directory-index imports to the imported file. Several names imported from
