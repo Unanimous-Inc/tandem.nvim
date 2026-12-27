@@ -3,7 +3,10 @@
 # plugin, which is where Neovim reads them from (queries/<language>/).
 #
 # The grammar repository is the one place the queries are edited; this keeps the
-# plugin's copies identical to it.
+# plugin's copies identical to it, apart from a two-line header naming the
+# source. Any header already in the source is stripped before the new one is
+# written, so running this twice produces the same file and a source that
+# already carries the header does not end up with two.
 #
 # Usage: scripts/sync-queries.fish [--treesitter PATH]
 
@@ -31,6 +34,8 @@ for name in highlights folds injections
     set -l source $treesitter/queries/$name.scm
     set -l destination $root/queries/tandem/$name.scm
     printf '; Copied verbatim from Unanimous-Inc/tandem-treesitter queries/%s.scm.\n; Edit it there and re-run scripts/sync-queries.fish; this copy is what Neovim loads.\n' $name >$destination
-    cat $source >>$destination
+    sed -e '/^; Copied verbatim from Unanimous-Inc\/tandem-treesitter queries\//d' \
+        -e '/^; Edit it there and re-run scripts\/sync-queries.fish/d' \
+        $source >>$destination
     echo "synced $destination"
 end

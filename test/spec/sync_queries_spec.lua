@@ -4,7 +4,7 @@ local helpers = require('test.helpers')
 local root = vim.g.tandem_test_root
 
 local HEADER = {
-  '; Copied from Unanimous-Inc/tandem-treesitter queries/%s.scm.',
+  '; Copied verbatim from Unanimous-Inc/tandem-treesitter queries/%s.scm.',
   '; Edit it there and re-run scripts/sync-queries.fish; this copy is what Neovim loads.',
 }
 
@@ -69,6 +69,38 @@ local function with_env(name, value, fn)
 end
 
 h.describe('scripts/sync-queries.fish', function()
+  h.it('syncs the three queries with one header each', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local grammar = make_treesitter(dir)
+      local result = run(copy, { '--treesitter', grammar }, dir)
+      h.equal(result.code, 0, 'sync failed: ' .. tostring(result.stderr))
+      for _, name in ipairs({ 'highlights', 'folds', 'injections' }) do
+        local text = helpers.read(destination(copy, name))
+        h.equal(count_headers(text), 1, name .. ' should have one header')
+        h.contains(text, string.format(HEADER[1], name))
+        h.contains(text, HEADER[2])
+        h.contains(text, '; ' .. name .. ' body')
+      end
+    end)
+  end)
+
+  h.it('is idempotent', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local grammar = make_treesitter(dir)
+      h.equal(run(copy, { '--treesitter', grammar }, dir).code, 0)
+      local before = {}
+      for _, name in ipairs({ 'highlights', 'folds', 'injections' }) do
+        before[name] = helpers.read(destination(copy, name))
+      end
+      h.equal(run(copy, { '--treesitter', grammar }, dir).code, 0)
+      for _, name in ipairs({ 'highlights', 'folds', 'injections' }) do
+        h.equal(helpers.read(destination(copy, name)), before[name], name .. ' changed on the second run')
+      end
+    end)
+  end)
+
   h.it('resolves a relative --treesitter path from the caller directory', function()
     helpers.with_tempdir(function(dir)
       local copy = copy_repo(dir)
