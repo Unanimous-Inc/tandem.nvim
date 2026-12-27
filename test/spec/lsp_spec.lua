@@ -1055,6 +1055,35 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('includes function parameters as document symbol children', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number {',
+        '  return a + b;',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/documentSymbol', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentSymbol request failed: ' .. vim.inspect(response))
+      h.equal(#response.result, 1)
+      local add = response.result[1]
+      h.equal(add.name, 'add')
+      h.ok(add.children ~= nil, 'expected function children')
+      h.equal(#add.children, 2)
+      h.equal(add.children[1].name, 'a')
+      h.equal(add.children[1].kind, 13)
+      h.equal(add.children[1].selectionRange.start.line, 0)
+      h.equal(add.children[1].selectionRange.start.character, 7)
+      h.equal(add.children[2].name, 'b')
+      h.equal(add.children[2].selectionRange.start.character, 18)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
