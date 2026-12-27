@@ -207,6 +207,24 @@ h.describe(':checkhealth tandem', function()
       end)
     end)
   end)
+
+  h.it('reports a non-executable compiler with the fix', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local bin = helpers.write(dir .. '/tandem', '#!/bin/sh\necho "tandem 1.0.0"\n')
+        tandem.config.compiler = bin
+        tandem.config.formatter = { 'tdm-fmt' }
+        tandem.config.lsp_command = { 'node', root .. '/bin/tdm-lsp.mjs' }
+        local calls = capture_health()
+        h.ok(
+          find(calls, 'error', 'tandem compiler not executable: ' .. bin),
+          'expected an error line for the non-executable compiler'
+        )
+        h.ok(find(calls, 'info', 'fix: '), 'expected a fix line for the non-executable compiler')
+      end)
+    end)
+  end)
 end)
 
 h.run()
