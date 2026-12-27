@@ -117,6 +117,37 @@ h.describe('tandem.statusline', function()
   h.it('returns an empty string for an invalid buffer', function()
     h.equal(require('tandem').statusline(999999), '')
   end)
+
+  h.it('orders the statusline segments consistently', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local _, formatter = fake_tools(dir)
+        tandem.config.lsp = false
+        tandem.config.compiler = dir .. '/missing-tandem'
+        tandem.config.formatter = { formatter }
+        local path = helpers.write(dir .. '/sample.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        local original = vim.treesitter.get_parser
+        vim.treesitter.get_parser = function()
+          error('no parser')
+        end
+        local result
+        local ok, err = pcall(function()
+          with_compat('lsp_clients', function()
+            return { { name = 'tdm-lsp' } }
+          end, function()
+            result = tandem.statusline(buf)
+          end)
+        end)
+        vim.treesitter.get_parser = original
+        if not ok then
+          error(err, 0)
+        end
+        h.equal(result, 'tdm lsp fmt !parser !compiler')
+      end)
+    end)
+  end)
 end)
 
 h.run()
