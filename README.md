@@ -171,8 +171,10 @@ one that moves with it.
 
 Opens the file in a headless Neovim and prints the filetype, which parser was
 loaded, whether the queries loaded, how many highlight captures they produced,
-and any diagnostics. `--clean` runs it with no user config, which proves the
-plugin needs nothing else.
+and any diagnostics. It also prints `formatexpr`, `foldmethod`, the formatter
+command and source, the compiler path and the language server command.
+`--clean` runs it with no user config, which proves the plugin needs nothing
+else.
 
 ## Tests
 

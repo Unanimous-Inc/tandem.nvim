@@ -1,0 +1,41 @@
+local h = require('test.harness')
+local helpers = require('test.helpers')
+
+local root = vim.g.tandem_test_root
+
+local function probe(path)
+  return vim.system({ 'fish', root .. '/scripts/verify.fish', path, '--clean' }, { text = true }):wait()
+end
+
+h.describe('scripts/probe.lua', function()
+  h.it('reports formatexpr and foldmethod', function()
+    helpers.with_tempdir(function(dir)
+      local path = helpers.write(dir .. '/sample.tdm', { 'fn main(): void {}' })
+      local result = probe(path)
+      h.equal(result.code, 0, 'verify.fish failed: ' .. tostring(result.stderr))
+      h.contains(result.stdout, "formatexpr:    v:lua.require'tandem'.format_expr()")
+      h.contains(result.stdout, 'foldmethod:    expr')
+    end)
+  end)
+
+  h.it('reports the formatter and compiler', function()
+    helpers.with_tempdir(function(dir)
+      local path = helpers.write(dir .. '/sample.tdm', { 'fn main(): void {}' })
+      local result = probe(path)
+      h.equal(result.code, 0, 'verify.fish failed: ' .. tostring(result.stderr))
+      h.contains(result.stdout, 'formatter:     ')
+      h.contains(result.stdout, 'compiler:      ')
+    end)
+  end)
+
+  h.it('reports the language server command', function()
+    helpers.with_tempdir(function(dir)
+      local path = helpers.write(dir .. '/sample.tdm', { 'fn main(): void {}' })
+      local result = probe(path)
+      h.equal(result.code, 0, 'verify.fish failed: ' .. tostring(result.stderr))
+      h.contains(result.stdout, 'lsp command:   ')
+    end)
+  end)
+end)
+
+h.run()

@@ -44,8 +44,8 @@ end) or '?')
 line('shiftwidth:    %s', safe(function()
   return vim.bo[buf].shiftwidth
 end) or '?')
-line('formatprg:     %s', safe(function()
-  return vim.bo[buf].formatprg
+line('formatexpr:    %s', safe(function()
+  return vim.bo[buf].formatexpr
 end) or '?')
 line('indentexpr:    %s', safe(function()
   return vim.bo[buf].indentexpr
@@ -53,8 +53,27 @@ end) or '?')
 line('foldexpr:      %s', safe(function()
   return vim.api.nvim_get_option_value('foldexpr', { scope = 'local', win = 0 })
 end) or '?')
+line('foldmethod:    %s', safe(function()
+  return vim.api.nvim_get_option_value('foldmethod', { scope = 'local', win = 0 })
+end) or '?')
 line('language:      %s', safe(function()
   return vim.treesitter.language.get_lang(filetype)
+end) or '?')
+line('formatter:     %s (%s)', safe(function()
+  return require('tandem').formatter_command_string()
+end) or '?', safe(function()
+  return require('tandem').formatter_source()
+end) or '?')
+line('compiler:      %s', safe(function()
+  return require('tandem').compiler_path()
+end) or 'MISSING')
+line('lsp command:   %s', safe(function()
+  local tandem = require('tandem')
+  if not tandem.config.lsp then
+    return 'disabled'
+  end
+  local command = tandem.lsp_command()
+  return command and table.concat(command, ' ') or 'not found'
 end) or '?')
 
 local parser = safe(function()
