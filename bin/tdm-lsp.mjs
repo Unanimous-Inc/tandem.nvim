@@ -35,6 +35,10 @@ const DIAGNOSTIC_LINE =
 // The lint warning for a binding nothing reads: `'name' is never used`.
 const UNUSED_BINDING = /^'([^']+)' is never used$/;
 
+// The parser reports a missing semicolon at the token after it:
+// `Expected ';' after let declaration but found 'println'`.
+const MISSING_SEMICOLON = /^Expected ';'/;
+
 function positionAtOrAfter(a, b) {
   return a.line > b.line || (a.line === b.line && a.character >= b.character);
 }
@@ -301,7 +305,46 @@ class Server {
         },
       };
     }
+    if (MISSING_SEMICOLON.test(message)) {
+      const lines = this.documentLines(uri);
+      if (!lines) return null;
+      let previous = start.line - 1;
+      while (previous >= 0 && lines[previous].trim() === '') previous--;
+      if (previous < 0) return null;
+      const line = lines[previous].trimEnd();
+      if (line.endsWith(';')) return null;
+      return {
+        title: `Insert ';' at the end of line ${previous + 1}`,
+        kind: 'quickfix',
+        diagnostics: [diagnostic],
+        edit: {
+          changes: {
+            [uri]: [
+              {
+                range: {
+                  start: { line: previous, character: line.length },
+                  end: { line: previous, character: line.length },
+                },
+                newText: ';',
+              },
+            ],
+          },
+        },
+      };
+    }
     return null;
+  }
+
+  documentLines(uri) {
+    const document = this.documents.get(uri);
+    if (document && typeof document.text === 'string') return document.text.split('\n');
+    const file = filePath(uri);
+    if (!file) return null;
+    try {
+      return fs.readFileSync(file, 'utf8').split('\n');
+    } catch {
+      return null;
+    }
   }
 
   format(uri) {
