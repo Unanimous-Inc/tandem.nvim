@@ -48,7 +48,7 @@ function M.check()
   )
 
   -- 3. queries
-  for _, name in ipairs({ 'highlights', 'folds' }) do
+  for _, name in ipairs({ 'highlights', 'folds', 'injections' }) do
     local ok, query = pcall(vim.treesitter.query.get, 'tandem', name)
     report(
       ok and query ~= nil,

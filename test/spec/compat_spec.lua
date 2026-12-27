@@ -121,11 +121,11 @@ h.describe('Neovim 0.9 compatibility', function()
     h.equal(calls[1].message, 'tandem: Neovim integration')
     local found = false
     for _, call in ipairs(calls) do
-      if call.kind == 'ok' and call.message:find('query folds loaded', 1, true) then
+      if call.kind == 'ok' and call.message:find('query injections loaded', 1, true) then
         found = true
       end
     end
-    h.ok(found, 'expected the folds query line')
+    h.ok(found, 'expected the injections query line')
   end)
 end)
 
