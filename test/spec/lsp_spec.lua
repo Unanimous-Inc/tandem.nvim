@@ -1520,6 +1520,26 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('returns no inlay hints for an unknown callee', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void {',
+        '  missing(1);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/inlayHint', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        range = { start = { line = 0, character = 0 }, ['end'] = { line = 100, character = 0 } },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'inlayHint request failed: ' .. vim.inspect(response))
+      h.equal(#response.result, 0, 'expected no hints for an unknown callee, got ' .. vim.inspect(response.result))
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
