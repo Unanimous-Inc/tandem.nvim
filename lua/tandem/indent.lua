@@ -182,6 +182,31 @@ local function scan_line(line, state)
       state.regex_allowed = false
       prev = { type = 'value', text = '`' }
       i = i + 1
+    elseif c == '/' and state.regex_allowed then
+      i = i + 1
+      local in_class = false
+      while i <= n do
+        local ch = line:sub(i, i)
+        if ch == '\\' then
+          i = i + 2
+        elseif ch == '[' then
+          in_class = true
+          i = i + 1
+        elseif ch == ']' then
+          in_class = false
+          i = i + 1
+        elseif ch == '/' and not in_class then
+          i = i + 1
+          break
+        else
+          i = i + 1
+        end
+      end
+      while i <= n and line:sub(i, i):match('[%a]') do
+        i = i + 1
+      end
+      state.regex_allowed = false
+      prev = { type = 'regex', text = '/' }
     elseif c:match('[%a_$]') then
       local j = i
       while j <= n and line:sub(j, j):match('[%w_$]') do

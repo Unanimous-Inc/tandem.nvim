@@ -169,6 +169,23 @@ h.describe('indenting a Tandem buffer', function()
       '}',
     })
   end)
+
+  h.it('ignores brackets inside regular expression literals but not division', function()
+    local result = reindent({
+      'fn f(): void {',
+      'const re = /[}]/;',
+      'const x: number = 4 / 2;',
+      'return;',
+      '}',
+    })
+    h.equal(result, {
+      'fn f(): void {',
+      '  const re = /[}]/;',
+      '  const x: number = 4 / 2;',
+      '  return;',
+      '}',
+    })
+  end)
 end)
 
 h.run()
