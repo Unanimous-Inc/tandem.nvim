@@ -294,6 +294,25 @@ h.describe(':checkhealth tandem', function()
       end)
     end)
   end)
+
+  h.it('reports a parser file that exists but fails to load', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler, formatter = fake_tools(dir)
+        tandem.config.compiler = compiler
+        tandem.config.formatter = { formatter }
+        tandem.config.lsp_command = { 'node', root .. '/bin/tdm-lsp.mjs' }
+        with_parser_add(function()
+          error('ABI mismatch')
+        end, function()
+          local calls = capture_health()
+          h.ok(find(calls, 'error', 'parser found but failed to load'), 'expected a load-failure line')
+          h.ok(find(calls, 'error', 'ABI mismatch'), 'expected the load error to be named')
+        end)
+      end)
+    end)
+  end)
 end)
 
 h.run()
