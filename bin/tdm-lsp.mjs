@@ -731,6 +731,54 @@ function callAtPosition(analysis, position) {
   return { callee, activeParameter: commas };
 }
 
+function positionInRange(position, range) {
+  if (!range || !range.start || !range.end) return true;
+  const afterStart =
+    position.line > range.start.line ||
+    (position.line === range.start.line && position.character >= range.start.character);
+  const beforeEnd =
+    position.line < range.end.line ||
+    (position.line === range.end.line && position.character < range.end.character);
+  return afterStart && beforeEnd;
+}
+
+function callArguments(tokens, openIndex) {
+  let depth = 0;
+  let closeIndex = -1;
+  const args = [];
+  let expectingStart = true;
+  for (let i = openIndex + 1; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token.type === 'punct') {
+      if (token.text === '(' || token.text === '[' || token.text === '{') {
+        if (expectingStart) {
+          args.push(i);
+          expectingStart = false;
+        }
+        depth++;
+        continue;
+      }
+      if (token.text === ')' || token.text === ']' || token.text === '}') {
+        if (depth === 0 && token.text === ')') {
+          closeIndex = i;
+          break;
+        }
+        depth = Math.max(0, depth - 1);
+        continue;
+      }
+      if (token.text === ',' && depth === 0) {
+        expectingStart = true;
+        continue;
+      }
+    }
+    if (expectingStart) {
+      args.push(i);
+      expectingStart = false;
+    }
+  }
+  return { closeIndex, args };
+}
+
 class Server {
   constructor() {
     this.documents = new Map(); // uri -> { text, version }
