@@ -125,6 +125,11 @@ h.describe(':checkhealth tandem', function()
         local calls = capture_health()
         h.ok(find(calls, 'error', 'formatter not executable'), 'expected an error line for the formatter')
         h.ok(find(calls, 'info', 'fix: '), 'expected a fix line for the formatter')
+        h.ok(find(calls, 'info', '$TANDEM_FMT'), 'expected the formatter fix to name $TANDEM_FMT')
+        h.ok(
+          find(calls, 'info', 'setup({ formatter'),
+          'expected the formatter fix to name setup({ formatter = ... })'
+        )
       end)
     end)
   end)
