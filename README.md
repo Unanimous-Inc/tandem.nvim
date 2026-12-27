@@ -105,6 +105,7 @@ queries and starts tree-sitter itself.
 | References | `tdm-lsp` lists every use of the name under the cursor in the current file and, for an import, the imported file; `includeDeclaration` controls whether the declaration is included |
 | Document symbols | `tdm-lsp` lists top-level functions, classes, interfaces, enums, types, externs, `let`/`const` bindings and function parameters for the outline |
 | Signature help | `tdm-lsp` shows the signature of the function being called and the active parameter, including imported and `extern` functions |
+| Inlay hints | `tdm-lsp` shows parameter names at call sites, skipping arguments that already use the parameter name |
 
 `:checkhealth tandem` prints one line per requirement — filetype, parser,
 queries, formatter, language server, compiler — and every failing line names
@@ -147,6 +148,13 @@ shows the callee's signature and the active parameter, counting commas at the
 call's own nesting level. It works for local, imported and `extern` functions
 and returns nothing outside a call or for a name that is not a function. Run
 `vim.lsp.buf.signature_help()`.
+
+`tdm-lsp` also answers `textDocument/inlayHint` with parameter-name hints at
+call sites: `add(1, 2)` shows `a:` and `b:` before the arguments, skipping an
+argument that is already an identifier with the parameter's name. Hints work
+for local, imported and `extern` functions, follow nested calls, and are
+filtered to the requested range. Enable them with
+`vim.lsp.inlay_hint.enable()` on Neovim 0.10 or newer.
 
 `:TandemInfo` prints one line for the current buffer: `filetype`, `language`,
 `parser` (`active` or `missing`), `lsp` (`running`, `not started`, `off` or
