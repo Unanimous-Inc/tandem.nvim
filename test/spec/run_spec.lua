@@ -116,6 +116,45 @@ h.describe('tandem run and test', function()
       end)
     end)
   end)
+
+  h.it('streams test output into the quickfix list from the project root', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler = fake_compiler(
+          dir,
+          '#!/bin/sh\nprintf "cwd=%s\\n" "$PWD"\nprintf "tests/app.tdm:4:1: failed\\n"\nexit 0\n'
+        )
+        tandem.config.compiler = compiler
+        vim.fn.mkdir(dir .. '/.git', 'p')
+        local path = helpers.write(dir .. '/tests/app.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        local job = tandem.test(buf)
+        h.ok(type(job) == 'number' and job > 0, 'expected a job id, got ' .. vim.inspect(job))
+        vim.fn.jobwait({ job }, 5000)
+        local ready = helpers.wait_for(function()
+          return #vim.fn.getqflist() >= 2
+        end, 5000)
+        h.ok(ready, 'expected quickfix entries, got ' .. vim.inspect(vim.fn.getqflist()))
+        local qf = vim.fn.getqflist({ title = 1 })
+        h.equal(qf.title, 'TandemTest')
+        local items = vim.fn.getqflist()
+        local texts = {}
+        for _, item in ipairs(items) do
+          texts[#texts + 1] = item.text
+        end
+        h.ok(vim.tbl_contains(texts, 'cwd=' .. dir), 'expected the test command to run in the project root')
+        local parsed = false
+        for _, item in ipairs(items) do
+          if item.lnum == 4 and item.col == 1 and item.text == 'failed' then
+            parsed = true
+          end
+        end
+        h.ok(parsed, 'expected tests/app.tdm:4:1 to be parsed into a quickfix entry')
+        close_quickfix()
+      end)
+    end)
+  end)
 end)
 
 h.run()
