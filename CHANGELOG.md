@@ -11,6 +11,11 @@
   `lua/tandem/indent.lua` and matches `tandem fmt` for `} else {`, switch case
   bodies, arrow blocks, destructuring, block comments, template literals,
   strings and regular expressions.
+- `gq` and `:TandemFormat` now format only the range they are given, and
+  `:TandemFormat` accepts a range. `format_expr` returns 0, so Vim no longer
+  falls back to its own text reflow after the formatter runs; a leading blank
+  line from the formatter is kept, and formatting a non-current or unmodifiable
+  buffer is safe.
 
 ## v0.1.0
 
