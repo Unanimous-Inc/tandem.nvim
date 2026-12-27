@@ -267,7 +267,8 @@ it.
 Opens the file in a headless Neovim and prints the filetype, which parser was
 loaded, whether the queries loaded, how many highlight captures they produced,
 and any diagnostics. It also prints `formatexpr`, `foldmethod`, the formatter
-command and source, the compiler path and the language server command.
+command and source, the compiler path, the language server command and the
+capabilities the server advertises.
 `--clean` runs it with no user config, which proves the plugin needs nothing
 else; it may come before or after the file. `--help` prints the usage, an
 unknown option exits 2, and paths with spaces work.
