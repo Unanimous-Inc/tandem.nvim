@@ -191,6 +191,30 @@ h.describe('tandem ir and asm', function()
       end)
     end)
   end)
+
+  h.it('passes ir and asm arguments before the file', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local log = dir .. '/args.log'
+        local compiler = fake_compiler(
+          dir,
+          '#!/bin/sh\nprintf "%s\\n" "$@" > "' .. log .. '"\nprintf "ok\\n"\nexit 0\n'
+        )
+        tandem.config.compiler = compiler
+        local path = helpers.write(dir .. '/app.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        local ir_out = tandem.ir(buf, { '-O2' })
+        h.ok(type(ir_out) == 'number', 'expected an ir output buffer, got ' .. vim.inspect(ir_out))
+        h.equal(vim.fn.readfile(log), { 'ir', '-O2', path })
+        pcall(vim.api.nvim_buf_delete, ir_out, { force = true })
+        local asm_out = tandem.asm(buf, { '-O1' })
+        h.ok(type(asm_out) == 'number', 'expected an asm output buffer, got ' .. vim.inspect(asm_out))
+        h.equal(vim.fn.readfile(log), { 'asm', '-O1', path })
+        pcall(vim.api.nvim_buf_delete, asm_out, { force = true })
+      end)
+    end)
+  end)
 end)
 
 h.run()
