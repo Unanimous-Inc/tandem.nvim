@@ -103,6 +103,7 @@ queries and starts tree-sitter itself.
 | Hover | `tdm-lsp` shows the declaration of the name under the cursor: a function signature, a class/interface/enum/type header, a `let`/`const` line, a parameter's `name: type`, or the declaration an import names in the imported file |
 | Definition | `tdm-lsp` jumps to the declaration of the name under the cursor, in the same file or in the file an import names |
 | References | `tdm-lsp` lists every use of the name under the cursor in the current file and, for an import, the imported file; `includeDeclaration` controls whether the declaration is included |
+| Document highlights | `tdm-lsp` highlights the declaration and every use of the name under the cursor in the current file, marking the declaration as a write and uses as reads |
 | Rename | `tdm-lsp` renames the name under the cursor and its uses: a local binding or parameter in the current file, a named import in the current file and the imported file, and an alias or default import only in the current file; `prepareRename` reports the range and placeholder |
 | Document symbols | `tdm-lsp` lists top-level functions, classes, interfaces, enums, types, externs, `let`/`const` bindings and function parameters for the outline |
 | Signature help | `tdm-lsp` shows the signature of the function being called and the active parameter, including imported and `extern` functions |
@@ -143,6 +144,13 @@ imported file; the declaration is included when the request asks for it.
 Document symbols list the file's top-level declarations with their kinds and
 ranges, with function parameters as children. Run
 `vim.lsp.buf.references()` and `vim.lsp.buf.document_symbol()`.
+
+`tdm-lsp` also answers `textDocument/documentHighlight` for the name under the
+cursor: it returns the declaration and every use in the current file, marking
+the declaration as a write (`kind = 3`) and uses as reads (`kind = 2`). For an
+import it highlights the local binding and its uses in the current file,
+including an alias, without reaching into the imported file. It returns
+nothing for a name it cannot resolve or a namespace import.
 
 `tdm-lsp` also answers `textDocument/prepareRename` and
 `textDocument/rename`. Prepare returns the identifier's range and placeholder,

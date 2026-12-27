@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `tdm-lsp` advertises `documentHighlightProvider` and answers
+  `textDocument/documentHighlight` with the declaration and every use of the
+  name under the cursor in the current file, marking the declaration as a
+  write and uses as reads. Imports highlight the local binding and its uses in
+  the current file, including aliases, without editing the imported file;
+  unresolvable names and namespace imports return nothing.
+  `scripts/probe.lua` reports `documentHighlightProvider`.
 - `tdm-lsp` advertises `renameProvider` with `prepareProvider` and answers
   `textDocument/prepareRename` and `textDocument/rename`. Prepare returns the
   identifier's range and placeholder, or nothing for an unresolvable name.
