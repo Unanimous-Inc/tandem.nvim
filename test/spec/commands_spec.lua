@@ -157,6 +157,14 @@ h.describe('user commands', function()
     end)
   end)
 
+  h.it('tandem.lsp_command() accepts a path string from setup()', function()
+    with_config(function()
+      local tandem = require('tandem')
+      tandem.config.lsp_command = '/opt/tdm-lsp'
+      h.equal(tandem.lsp_command(), { '/opt/tdm-lsp' })
+    end)
+  end)
+
   h.it(':TandemInfo reports the formatter from $TANDEM_FMT', function()
     with_config(function()
       helpers.with_tempdir(function(dir)
