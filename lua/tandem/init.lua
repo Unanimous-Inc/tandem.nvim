@@ -239,6 +239,13 @@ function M.attach(buf)
         M.format_buffer(buf)
       end,
     })
+    vim.api.nvim_create_autocmd('BufDelete', {
+      buffer = buf,
+      once = true,
+      callback = function()
+        pcall(vim.api.nvim_del_augroup_by_name, group_name)
+      end,
+    })
   else
     pcall(vim.api.nvim_del_augroup_by_name, group_name)
   end
