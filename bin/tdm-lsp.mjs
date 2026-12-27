@@ -731,6 +731,54 @@ function callAtPosition(analysis, position) {
   return { callee, activeParameter: commas };
 }
 
+function positionInRange(position, range) {
+  if (!range || !range.start || !range.end) return true;
+  const afterStart =
+    position.line > range.start.line ||
+    (position.line === range.start.line && position.character >= range.start.character);
+  const beforeEnd =
+    position.line < range.end.line ||
+    (position.line === range.end.line && position.character < range.end.character);
+  return afterStart && beforeEnd;
+}
+
+function callArguments(tokens, openIndex) {
+  let depth = 0;
+  let closeIndex = -1;
+  const args = [];
+  let expectingStart = true;
+  for (let i = openIndex + 1; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token.type === 'punct') {
+      if (token.text === '(' || token.text === '[' || token.text === '{') {
+        if (expectingStart) {
+          args.push(i);
+          expectingStart = false;
+        }
+        depth++;
+        continue;
+      }
+      if (token.text === ')' || token.text === ']' || token.text === '}') {
+        if (depth === 0 && token.text === ')') {
+          closeIndex = i;
+          break;
+        }
+        depth = Math.max(0, depth - 1);
+        continue;
+      }
+      if (token.text === ',' && depth === 0) {
+        expectingStart = true;
+        continue;
+      }
+    }
+    if (expectingStart) {
+      args.push(i);
+      expectingStart = false;
+    }
+  }
+  return { closeIndex, args };
+}
+
 class Server {
   constructor() {
     this.documents = new Map(); // uri -> { text, version }
@@ -806,6 +854,7 @@ class Server {
               referencesProvider: true,
               documentSymbolProvider: true,
               signatureHelpProvider: { triggerCharacters: ['(', ','] },
+              inlayHintProvider: true,
             },
           },
         });
@@ -872,6 +921,10 @@ class Server {
       }
       case 'textDocument/signatureHelp': {
         this.send({ id, result: this.signatureHelp(params) });
+        return;
+      }
+      case 'textDocument/inlayHint': {
+        this.send({ id, result: this.inlayHints(params) });
         return;
       }
       default:
@@ -1195,6 +1248,46 @@ class Server {
       activeSignature: 0,
       activeParameter,
     };
+  }
+
+  inlayHints(params) {
+    const uri = params && params.textDocument ? params.textDocument.uri : null;
+    const range = params && params.range ? params.range : null;
+    if (!uri) return null;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const { tokens } = analysis;
+    const hints = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i];
+      if (token.type !== 'punct' || token.text !== '(') continue;
+      const callee = tokens[i - 1];
+      if (!callee || callee.type !== 'identifier') continue;
+      const found = this.resolveSymbol(uri, analysis, callee);
+      if (!found || (found.kind !== 'function' && found.kind !== 'extern')) continue;
+      if (found.token === callee) continue;
+      const parameters = signatureParameters(found.signature);
+      if (parameters.length === 0) continue;
+      const call = callArguments(tokens, i);
+      if (call.closeIndex === -1) continue;
+      for (let a = 0; a < call.args.length && a < parameters.length; a++) {
+        const argToken = tokens[call.args[a]];
+        if (!argToken) continue;
+        const match = /^([A-Za-z_$][A-Za-z0-9_$]*)/.exec(parameters[a].label);
+        const parameterName = match ? match[1] : parameters[a].label;
+        if (argToken.type === 'identifier' && argToken.text === parameterName) continue;
+        const position = { line: argToken.line, character: argToken.character };
+        if (range && !positionInRange(position, range)) continue;
+        hints.push({
+          position,
+          label: parameterName + ':',
+          kind: 2,
+        });
+      }
+    }
+    hints.sort((a, b) => a.position.line - b.position.line || a.position.character - b.position.character);
+    return hints;
   }
 
   format(uri) {

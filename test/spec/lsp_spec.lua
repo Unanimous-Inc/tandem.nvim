@@ -1353,6 +1353,236 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('advertises inlay hints', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', SAMPLE)
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local advertised = helpers.wait_for(function()
+        return client.server_capabilities.inlayHintProvider ~= nil
+      end, TIMEOUT)
+      h.ok(advertised, 'tdm-lsp did not advertise inlayHintProvider')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns parameter name inlay hints for a local call', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number { return a + b; }',
+        'const value = add(1, 2);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/inlayHint', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        range = { start = { line = 0, character = 0 }, ['end'] = { line = 100, character = 0 } },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'inlayHint request failed: ' .. vim.inspect(response))
+      local hints = response.result
+      h.equal(#hints, 2, 'expected two parameter hints, got ' .. vim.inspect(hints))
+      h.equal(hints[1].position.line, 1)
+      h.equal(hints[1].position.character, 18)
+      h.equal(hints[1].label, 'a:')
+      h.equal(hints[1].kind, 2)
+      h.equal(hints[2].position.line, 1)
+      h.equal(hints[2].position.character, 21)
+      h.equal(hints[2].label, 'b:')
+      h.equal(hints[2].kind, 2)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('skips an inlay hint when the argument is already the parameter name', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number { return a + b; }',
+        'const a = 1;',
+        'const value = add(a, 2);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/inlayHint', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        range = { start = { line = 0, character = 0 }, ['end'] = { line = 100, character = 0 } },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'inlayHint request failed: ' .. vim.inspect(response))
+      local hints = response.result
+      h.equal(#hints, 1, 'expected only the second parameter hint, got ' .. vim.inspect(hints))
+      h.equal(hints[1].position.line, 2)
+      h.equal(hints[1].position.character, 21)
+      h.equal(hints[1].label, 'b:')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns inlay hints for nested calls', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn inner(x: number, y: number): number { return x + y; }',
+        'fn outer(a: number, b: number): number { return a + b; }',
+        'const value = outer(inner(1, 2), 3);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/inlayHint', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        range = { start = { line = 0, character = 0 }, ['end'] = { line = 100, character = 0 } },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'inlayHint request failed: ' .. vim.inspect(response))
+      local hints = response.result
+      h.equal(#hints, 4, 'expected four parameter hints, got ' .. vim.inspect(hints))
+      h.equal(hints[1].position.character, 20)
+      h.equal(hints[1].label, 'a:')
+      h.equal(hints[2].position.character, 26)
+      h.equal(hints[2].label, 'x:')
+      h.equal(hints[3].position.character, 29)
+      h.equal(hints[3].label, 'y:')
+      h.equal(hints[4].position.character, 33)
+      h.equal(hints[4].label, 'b:')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns inlay hints for an imported function', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number, scale: number): number { return r * scale; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area } from "./lib/geometry.tdm";',
+        'println(area(2, 3));',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/inlayHint', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        range = { start = { line = 0, character = 0 }, ['end'] = { line = 100, character = 0 } },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'inlayHint request failed: ' .. vim.inspect(response))
+      local hints = response.result
+      h.equal(#hints, 2, 'expected two parameter hints, got ' .. vim.inspect(hints))
+      h.equal(hints[1].position.line, 1)
+      h.equal(hints[1].position.character, 13)
+      h.equal(hints[1].label, 'r:')
+      h.equal(hints[2].position.line, 1)
+      h.equal(hints[2].position.character, 16)
+      h.equal(hints[2].label, 'scale:')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns inlay hints for an extern function', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'extern fn puts(s: string): void;',
+        'fn main(): void {',
+        '  puts("hi");',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/inlayHint', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        range = { start = { line = 0, character = 0 }, ['end'] = { line = 100, character = 0 } },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'inlayHint request failed: ' .. vim.inspect(response))
+      local hints = response.result
+      h.equal(#hints, 1, 'expected one parameter hint, got ' .. vim.inspect(hints))
+      h.equal(hints[1].position.line, 2)
+      h.equal(hints[1].position.character, 7)
+      h.equal(hints[1].label, 's:')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('does not add inlay hints to function declarations', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number { return a + b; }',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/inlayHint', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        range = { start = { line = 0, character = 0 }, ['end'] = { line = 100, character = 0 } },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'inlayHint request failed: ' .. vim.inspect(response))
+      h.equal(#response.result, 0, 'expected no hints in a declaration, got ' .. vim.inspect(response.result))
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns no inlay hints for an unknown callee', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void {',
+        '  missing(1);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/inlayHint', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        range = { start = { line = 0, character = 0 }, ['end'] = { line = 100, character = 0 } },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'inlayHint request failed: ' .. vim.inspect(response))
+      h.equal(#response.result, 0, 'expected no hints for an unknown callee, got ' .. vim.inspect(response.result))
+      stop(client_id)
+    end)
+  end)
+
+  h.it('filters inlay hints by the requested range', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number { return a + b; }',
+        'const value = add(1, 2);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/inlayHint', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        range = { start = { line = 1, character = 20 }, ['end'] = { line = 1, character = 23 } },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'inlayHint request failed: ' .. vim.inspect(response))
+      local hints = response.result
+      h.equal(#hints, 1, 'expected only the hint in range, got ' .. vim.inspect(hints))
+      h.equal(hints[1].position.character, 21)
+      h.equal(hints[1].label, 'b:')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns no inlay hints for a non-function callee', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'const value = 1;',
+        'fn main(): void {',
+        '  value(1);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/inlayHint', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        range = { start = { line = 0, character = 0 }, ['end'] = { line = 100, character = 0 } },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'inlayHint request failed: ' .. vim.inspect(response))
+      h.equal(#response.result, 0, 'expected no hints for a non-function callee, got ' .. vim.inspect(response.result))
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
