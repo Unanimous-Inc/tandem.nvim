@@ -107,6 +107,67 @@ h.describe('scripts/install.fish', function()
     end)
   end)
 
+  local function fake_cc(dir, log)
+    local bin = dir .. '/bin'
+    vim.fn.mkdir(bin, 'p')
+    helpers.executable(
+      bin .. '/cc',
+      '#!/bin/sh\nprintf \'%s\\n\' "$@" > ' .. log .. '\nout=\nwhile [ $# -gt 0 ]; do\n  if [ "$1" = "-o" ]; then out="$2"; shift 2; else shift; fi\ndone\n[ -n "$out" ] || exit 1\n: > "$out"\n'
+    )
+    return bin
+  end
+
+  h.it('compiles the grammar external scanner beside the parser', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local grammar = dir .. '/grammar'
+      helpers.write(grammar .. '/src/parser.c', 'int tree_sitter_tandem(void) { return 0; }\n')
+      helpers.write(grammar .. '/src/scanner.c', 'int tree_sitter_tandem_external_scanner_create(void) { return 0; }\n')
+      local log = dir .. '/cc-args'
+      local bin = fake_cc(dir, log)
+      local result = vim
+        .system({
+          'fish',
+          copy .. '/scripts/install.fish',
+          '--treesitter',
+          grammar,
+          '--data-dir',
+          dir .. '/data',
+          '--no-lsp-links',
+        }, { env = { PATH = bin .. ':' .. vim.env.PATH }, text = true })
+        :wait()
+      h.equal(result.code, 0, 'install.fish failed: ' .. tostring(result.stderr))
+      local args = helpers.read(log)
+      h.contains(args, grammar .. '/src/parser.c')
+      h.contains(args, grammar .. '/src/scanner.c')
+    end)
+  end)
+
+  h.it('builds a grammar without a scanner the way it always did', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local grammar = dir .. '/grammar'
+      helpers.write(grammar .. '/src/parser.c', 'int tree_sitter_tandem(void) { return 0; }\n')
+      local log = dir .. '/cc-args'
+      local bin = fake_cc(dir, log)
+      local result = vim
+        .system({
+          'fish',
+          copy .. '/scripts/install.fish',
+          '--treesitter',
+          grammar,
+          '--data-dir',
+          dir .. '/data',
+          '--no-lsp-links',
+        }, { env = { PATH = bin .. ':' .. vim.env.PATH }, text = true })
+        :wait()
+      h.equal(result.code, 0, 'install.fish failed: ' .. tostring(result.stderr))
+      local args = helpers.read(log)
+      h.contains(args, grammar .. '/src/parser.c')
+      h.ok(not args:find('scanner.c', 1, true), 'a grammar with no scanner must not pass one to the compiler')
+    end)
+  end)
+
   h.it('prints usage with --help', function()
     helpers.with_tempdir(function(dir)
       local copy = copy_repo(dir)
