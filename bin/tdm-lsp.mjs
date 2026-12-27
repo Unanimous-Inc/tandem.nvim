@@ -732,6 +732,8 @@ class Server {
               codeActionProvider: { codeActionKinds: ['quickfix'] },
               hoverProvider: true,
               definitionProvider: true,
+              referencesProvider: true,
+              documentSymbolProvider: true,
             },
           },
         });
@@ -786,6 +788,14 @@ class Server {
       }
       case 'textDocument/definition': {
         this.send({ id, result: this.definition(params) });
+        return;
+      }
+      case 'textDocument/references': {
+        this.send({ id, result: this.references(params) });
+        return;
+      }
+      case 'textDocument/documentSymbol': {
+        this.send({ id, result: this.documentSymbols(params) });
         return;
       }
       default:
