@@ -232,10 +232,12 @@ class Server {
     } catch {
       return null;
     }
-    const scratch = path.join(os.tmpdir(), `tdm-lsp-${process.pid}-${path.basename(file)}`);
+    let scratchDir;
     try {
+      scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tdm-lsp-'));
+      const scratch = path.join(scratchDir, path.basename(file));
       fs.writeFileSync(scratch, text);
-      const formatted = run(['fmt', scratch], os.tmpdir());
+      const formatted = run(['fmt', scratch], scratchDir);
       if (formatted.status !== 0) return null;
       const result = fs.readFileSync(scratch, 'utf8');
       if (result === text) return null;
@@ -252,10 +254,12 @@ class Server {
     } catch {
       return null;
     } finally {
-      try {
-        fs.unlinkSync(scratch);
-      } catch {
-        /* the scratch file is gone already */
+      if (scratchDir) {
+        try {
+          fs.rmSync(scratchDir, { recursive: true, force: true });
+        } catch {
+          /* the scratch directory is gone already */
+        }
       }
     }
   }
