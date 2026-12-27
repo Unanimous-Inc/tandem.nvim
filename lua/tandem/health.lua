@@ -95,7 +95,7 @@ function M.check()
     formatter_ok,
     formatter_ok and ('formatter: ' .. table.concat(formatter, ' ') .. ' (' .. tandem.formatter_source() .. ')')
       or ('formatter not executable: ' .. table.concat(formatter, ' ')),
-    'set $TANDEM_BIN or vim.g.tandem_bin to the tandem binary, or put tdm-fmt on $PATH'
+    'put tdm-fmt on $PATH, set $TANDEM_FMT, or set setup({ formatter = ... })'
   )
 
   -- 5. the language server
