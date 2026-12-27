@@ -92,6 +92,19 @@ h.describe('bin/tdm-fmt', function()
       h.equal(result.stdout, 'from path\n')
     end)
   end)
+
+  h.it('finds tandem in the .capy checkout when TANDEM_BIN and $PATH have none', function()
+    helpers.with_tempdir(function(dir)
+      local home = dir .. '/home'
+      fake_compiler(
+        home .. '/.capy/projects/tandem/tandem/bin/tandem',
+        '#!/bin/sh\nprintf "from capy\\n" > "$2"\n'
+      )
+      local result = run_fmt({ PATH = '/usr/bin:/bin', HOME = home })
+      h.equal(result.code, 0, 'tdm-fmt failed: ' .. tostring(result.stderr))
+      h.equal(result.stdout, 'from capy\n')
+    end)
+  end)
 end)
 
 h.run()
