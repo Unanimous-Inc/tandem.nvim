@@ -98,6 +98,7 @@ queries and starts tree-sitter itself.
 | Comments | `// %s`; `/* */` for blocks |
 | Formatting | `gq`, `:TandemFormat` (with an optional range), and `format_on_save` when you ask for it |
 | Diagnostics | `tdm-lsp` over stdio: `tandem check` errors and `tandem lint` warnings |
+| Code actions | `tdm-lsp` quick fixes: rename an unused binding to `_name`, insert a missing `;` at the end of the previous line |
 
 `:checkhealth tandem` prints one line per requirement — filetype, parser,
 queries, formatter, language server, compiler — and every failing line names
@@ -109,6 +110,13 @@ The formatter fix names `$TANDEM_FMT` and `setup({ formatter = ... })`.
 Formatting an already-formatted buffer leaves it untouched. If the formatter
 cannot be run, produces no output, or exits non-zero, `:TandemFormat` and `gq`
 report the error and leave the buffer alone.
+
+`tdm-lsp` offers quick fixes for two diagnostics. An `unused-binding` warning
+renames the binding to `_name`, which the compiler's lint skips, instead of
+deleting the declaration. A missing-semicolon error (`Expected ';' after ...`)
+inserts `;` at the end of the previous non-empty line. Run
+`vim.lsp.buf.code_action()` with the cursor on the diagnostic; Neovim 0.11 and
+newer map `gra` to it.
 
 `:TandemInfo` prints one line for the current buffer: `filetype`, `language`,
 `parser` (`active` or `missing`), `lsp` (`running`, `not started`, `off` or

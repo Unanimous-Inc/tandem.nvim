@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `tdm-lsp` advertises `codeActionProvider` and answers
+  `textDocument/codeAction` with quick fixes: an `unused-binding` warning
+  renames the binding to `_name` (the lint skips names that start with an
+  underscore), and a missing-semicolon error inserts `;` at the end of the
+  previous non-empty line. The server keeps the diagnostics it last published,
+  so a request without `context.diagnostics` still finds the fixes in range,
+  and it filters by `context.only`.
 - a headless test suite (`scripts/test.fish`) covering filetype detection,
   buffer options, parser and query loading, formatter discovery and
   `format_buffer`, `tdm-lsp` diagnostics and formatting, `:checkhealth tandem`,
