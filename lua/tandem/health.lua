@@ -95,6 +95,12 @@ function M.check()
       'tandem compiler not found: formatting and diagnostics cannot run',
       'set $TANDEM_BIN, put tandem on $PATH, or set setup({ compiler = ... })'
     )
+  elseif vim.fn.executable(bin) ~= 1 then
+    report(
+      false,
+      'tandem compiler not executable: ' .. bin,
+      'set $TANDEM_BIN or setup({ compiler = ... }) to an executable tandem binary'
+    )
   else
     local version = vim.fn.system({ bin, '--version' })
     compat.health_info('- tandem: ' .. vim.trim(version or 'unknown') .. ' (' .. bin .. ')')
