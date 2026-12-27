@@ -677,6 +677,145 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('advertises hover and definition and answers hover from declarations', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number {',
+        '  const total = a + b;',
+        '  return total;',
+        '}',
+        'const value = add(1, 2);',
+        'println(missing);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local advertised = helpers.wait_for(function()
+        return client.server_capabilities.hoverProvider ~= nil
+          and client.server_capabilities.definitionProvider ~= nil
+      end, TIMEOUT)
+      h.ok(advertised, 'tdm-lsp did not advertise hoverProvider and definitionProvider')
+      local uri = vim.uri_from_bufnr(buf)
+      local function hover(line, character)
+        local response = client:request_sync('textDocument/hover', {
+          textDocument = { uri = uri },
+          position = { line = line, character = character },
+        }, TIMEOUT, buf)
+        h.ok(response ~= nil and response.err == nil, 'hover request failed: ' .. vim.inspect(response))
+        return response.result
+      end
+      local call = hover(4, 15)
+      h.ok(call ~= nil, 'hover on the call returned nil')
+      h.contains(call.contents.value, 'fn add(a: number, b: number): number')
+      h.equal(call.range.start.line, 4)
+      h.equal(call.range.start.character, 14)
+      h.equal(call.range['end'].character, 17)
+      local parameter = hover(1, 16)
+      h.ok(parameter ~= nil, 'hover on the parameter returned nil')
+      h.contains(parameter.contents.value, 'a: number')
+      local local_binding = hover(2, 10)
+      h.ok(local_binding ~= nil, 'hover on the local returned nil')
+      h.contains(local_binding.contents.value, 'const total = a + b;')
+      h.equal(hover(5, 9), nil, 'hover on an unknown name should be nil')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('answers definition from declarations', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number {',
+        '  const total = a + b;',
+        '  return total;',
+        '}',
+        'const value = add(1, 2);',
+        'println(missing);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local function definition(line, character)
+        local response = client:request_sync('textDocument/definition', {
+          textDocument = { uri = uri },
+          position = { line = line, character = character },
+        }, TIMEOUT, buf)
+        h.ok(response ~= nil and response.err == nil, 'definition request failed: ' .. vim.inspect(response))
+        return response.result
+      end
+      local call = definition(4, 15)
+      h.ok(call ~= nil, 'definition on the call returned nil')
+      h.equal(call.uri, uri)
+      h.equal(call.range.start.line, 0)
+      h.equal(call.range.start.character, 3)
+      h.equal(call.range['end'].character, 6)
+      local parameter = definition(1, 16)
+      h.ok(parameter ~= nil, 'definition on the parameter returned nil')
+      h.equal(parameter.range.start.line, 0)
+      h.equal(parameter.range.start.character, 7)
+      h.equal(definition(5, 9), nil, 'definition on an unknown name should be nil')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('resolves hover and definition across an import', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export const PI: number = 3.14159;',
+        'export fn area(r: number): number { return PI * r * r; }',
+        'export default fn version(): string { return "1.0"; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import version from "./lib/geometry.tdm";',
+        'import { area, PI } from "./lib/geometry.tdm";',
+        'println(area(2) + PI);',
+        'println(version());',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local imported_uri = vim.uri_from_fname(dir .. '/lib/geometry.tdm')
+      local function hover(line, character)
+        local response = client:request_sync('textDocument/hover', {
+          textDocument = { uri = uri },
+          position = { line = line, character = character },
+        }, TIMEOUT, buf)
+        h.ok(response ~= nil and response.err == nil, 'hover request failed: ' .. vim.inspect(response))
+        return response.result
+      end
+      local function definition(line, character)
+        local response = client:request_sync('textDocument/definition', {
+          textDocument = { uri = uri },
+          position = { line = line, character = character },
+        }, TIMEOUT, buf)
+        h.ok(response ~= nil and response.err == nil, 'definition request failed: ' .. vim.inspect(response))
+        return response.result
+      end
+      local area_hover = hover(2, 9)
+      h.ok(area_hover ~= nil, 'hover on the imported function returned nil')
+      h.contains(area_hover.contents.value, 'fn area(r: number): number')
+      h.contains(area_hover.contents.value, 'from `./lib/geometry.tdm`')
+      local pi_hover = hover(2, 18)
+      h.ok(pi_hover ~= nil, 'hover on the imported constant returned nil')
+      h.contains(pi_hover.contents.value, 'const PI: number = 3.14159;')
+      local version_hover = hover(3, 9)
+      h.ok(version_hover ~= nil, 'hover on the default import returned nil')
+      h.contains(version_hover.contents.value, 'fn version(): string')
+      local area_definition = definition(2, 9)
+      h.ok(area_definition ~= nil, 'definition on the imported function returned nil')
+      h.equal(area_definition.uri, imported_uri)
+      h.equal(area_definition.range.start.line, 1)
+      h.equal(area_definition.range.start.character, 10)
+      local version_definition = definition(3, 9)
+      h.ok(version_definition ~= nil, 'definition on the default import returned nil')
+      h.equal(version_definition.uri, imported_uri)
+      h.equal(version_definition.range.start.line, 2)
+      h.equal(version_definition.range.start.character, 18)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
