@@ -60,6 +60,15 @@ local function fake_compiler(path, message)
   )
 end
 
+local function completion_item(items, label)
+  for _, item in ipairs(items or {}) do
+    if item.label == label then
+      return item
+    end
+  end
+  return nil
+end
+
 local function fake_tandem_with_log(dir, log)
   return helpers.executable(
     dir .. '/fake-tandem',
