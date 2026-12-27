@@ -148,6 +148,16 @@ h.describe('tree-sitter parser and queries', function()
     h.ok(has(found.keyword, 'get'), 'expected get to be a keyword')
     h.ok(has(found.keyword, 'set'), 'expected set to be a keyword')
   end)
+
+  h.it('highlights shorthand pattern bindings as variables', function()
+    local variables = captures({
+      'fn dist({ x, y }: Point): f64 {',
+      '  return x + y;',
+      '}',
+    }, 'highlights').variable
+    h.ok(has(variables, 'x'), 'expected x to be highlighted as a variable')
+    h.ok(has(variables, 'y'), 'expected y to be highlighted as a variable')
+  end)
 end)
 
 h.run()
