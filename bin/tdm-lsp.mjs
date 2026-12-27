@@ -854,6 +854,7 @@ class Server {
               referencesProvider: true,
               documentSymbolProvider: true,
               signatureHelpProvider: { triggerCharacters: ['(', ','] },
+              inlayHintProvider: true,
             },
           },
         });
@@ -920,6 +921,10 @@ class Server {
       }
       case 'textDocument/signatureHelp': {
         this.send({ id, result: this.signatureHelp(params) });
+        return;
+      }
+      case 'textDocument/inlayHint': {
+        this.send({ id, result: this.inlayHints(params) });
         return;
       }
       default:
