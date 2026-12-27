@@ -169,9 +169,10 @@ h.describe('tandem run and test', function()
         tandem.config.compiler = compiler
         local path = helpers.write(dir .. '/app.tdm', { 'fn main(): void {}' })
         helpers.open(path)
+        vim.fn.setqflist({}, 'r')
         vim.cmd('TandemRun')
         local ready = helpers.wait_for(function()
-          return #vim.fn.getqflist() >= 1
+          return vim.fn.getqflist({ title = 1 }).title == 'TandemRun' and #vim.fn.getqflist() >= 1
         end, 5000)
         h.ok(ready, 'expected quickfix output, got ' .. vim.inspect(vim.fn.getqflist()))
         h.equal(vim.fn.getqflist({ title = 1 }).title, 'TandemRun')
