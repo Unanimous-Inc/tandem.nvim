@@ -104,6 +104,7 @@ queries and starts tree-sitter itself.
 | Definition | `tdm-lsp` jumps to the declaration of the name under the cursor, in the same file or in the file an import names |
 | References | `tdm-lsp` lists every use of the name under the cursor in the current file and, for an import, the imported file; `includeDeclaration` controls whether the declaration is included |
 | Document symbols | `tdm-lsp` lists top-level functions, classes, interfaces, enums, types, externs, `let`/`const` bindings and function parameters for the outline |
+| Signature help | `tdm-lsp` shows the signature of the function being called and the active parameter, including imported and `extern` functions |
 
 `:checkhealth tandem` prints one line per requirement — filetype, parser,
 queries, formatter, language server, compiler — and every failing line names
@@ -140,6 +141,12 @@ imported file; the declaration is included when the request asks for it.
 Document symbols list the file's top-level declarations with their kinds and
 ranges, with function parameters as children. Run
 `vim.lsp.buf.references()` and `vim.lsp.buf.document_symbol()`.
+
+`tdm-lsp` also answers `textDocument/signatureHelp` inside a function call: it
+shows the callee's signature and the active parameter, counting commas at the
+call's own nesting level. It works for local, imported and `extern` functions
+and returns nothing outside a call or for a name that is not a function. Run
+`vim.lsp.buf.signature_help()`.
 
 `:TandemInfo` prints one line for the current buffer: `filetype`, `language`,
 `parser` (`active` or `missing`), `lsp` (`running`, `not started`, `off` or
