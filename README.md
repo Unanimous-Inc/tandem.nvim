@@ -11,8 +11,8 @@ semicolons and types.
 
 ![status](https://img.shields.io/badge/status-v0.1.0-blue)
 
-**Docs status:** documents the plugin against Tandem 4.12.1 and
-tandem-treesitter, checked at `02fd44a`.
+**Docs status:** documents the plugin against Tandem 4.13.0 and
+tandem-treesitter, checked at `46e9aff`.
 
 ## Install
 
@@ -150,9 +150,9 @@ shapes they were written for:
 [Unanimous-Inc/tandem-treesitter](https://github.com/Unanimous-Inc/tandem-treesitter)
 holds the grammar: `grammar.js`, the generated parser, and the three query
 files, which this plugin carries a copy of (`scripts/sync-queries.fish` keeps
-them identical). It is pinned to the language rather than to a version: Tandem
-is pre-1.0, and a grammar that drifts from the compiler is worse than one that
-moves with it.
+them identical). It is pinned to the language rather than to a version: the
+grammar is pre-1.0, and a grammar that drifts from the compiler is worse than
+one that moves with it.
 
 ## Verify an install
 
