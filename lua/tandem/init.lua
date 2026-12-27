@@ -14,6 +14,8 @@
 -- The formatter and the language server are found the same way, and
 -- :checkhealth tandem prints which one was used.
 
+local compat = require('tandem.compat')
+
 local M = {}
 
 M.config = {
@@ -186,7 +188,7 @@ function M.start_lsp(buf)
   vim.lsp.start({
     name = 'tdm-lsp',
     cmd = command,
-    root_dir = vim.fs.root(buf, { '.git', 'package.tdm' }) or vim.fs.dirname(name),
+    root_dir = compat.fs_root(buf, { '.git', 'package.tdm' }) or vim.fs.dirname(name),
   }, { bufnr = buf })
 end
 

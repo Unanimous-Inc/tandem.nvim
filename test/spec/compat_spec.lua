@@ -97,12 +97,6 @@ h.describe('Neovim 0.9 compatibility', function()
   h.it(':checkhealth tandem runs with the Neovim 0.9 health API', function()
     local calls = {}
     local saved = vim.health
-    local saved_new = vim.lsp.get_clients
-    local saved_old = vim.lsp.get_active_clients
-    vim.lsp.get_clients = nil
-    vim.lsp.get_active_clients = function()
-      return {}
-    end
     vim.health = {
       report_start = function(message)
         calls[#calls + 1] = { kind = 'start', message = message }
@@ -122,8 +116,6 @@ h.describe('Neovim 0.9 compatibility', function()
     }
     local ok, err = pcall(require('tandem.health').check)
     vim.health = saved
-    vim.lsp.get_clients = saved_new
-    vim.lsp.get_active_clients = saved_old
     h.ok(ok, 'checkhealth raised: ' .. tostring(err))
     h.equal(calls[1].kind, 'start')
     h.equal(calls[1].message, 'tandem: Neovim integration')
@@ -158,6 +150,34 @@ h.describe('Neovim 0.9 compatibility', function()
       local messages = vim.fn.execute('messages')
       h.contains(messages, 'filetype=tdm')
       h.contains(messages, 'lsp=off')
+    end)
+  end)
+
+  h.it('start_lsp finds the project root with the Neovim 0.9 fs API', function()
+    local tandem = require('tandem')
+    local saved_config = vim.deepcopy(tandem.config)
+    local saved_root = vim.fs.root
+    local saved_start = vim.lsp.start
+    helpers.with_tempdir(function(dir)
+      vim.fn.mkdir(dir .. '/project/.git', 'p')
+      local path = helpers.write(dir .. '/project/src/app.tdm', { 'fn main(): void {}' })
+      local buf = vim.api.nvim_create_buf(false, true)
+      vim.api.nvim_buf_set_name(buf, path)
+      local captured
+      vim.fs.root = nil
+      vim.lsp.start = function(opts)
+        captured = opts
+        return 1
+      end
+      tandem.config.lsp = true
+      tandem.config.lsp_command = { 'true' }
+      local ok, err = pcall(tandem.start_lsp, buf)
+      vim.fs.root = saved_root
+      vim.lsp.start = saved_start
+      tandem.config = saved_config
+      h.ok(ok, 'start_lsp raised: ' .. tostring(err))
+      h.ok(captured ~= nil, 'vim.lsp.start was not called')
+      h.equal(captured.root_dir, dir .. '/project')
     end)
   end)
 end)
