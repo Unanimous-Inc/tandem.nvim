@@ -400,6 +400,74 @@ function M.build_command(buf, args)
   return command
 end
 
+local function compiler_output_command(kind, buf, args)
+  local file, err = saved_buffer_file(buf)
+  if not file then
+    return nil, err
+  end
+  local compiler, compiler_err = compiler_or_error()
+  if not compiler then
+    return nil, compiler_err
+  end
+  local command = { compiler, kind }
+  for _, arg in ipairs(args or {}) do
+    command[#command + 1] = arg
+  end
+  command[#command + 1] = file
+  return command
+end
+
+function M.ir_command(buf, args)
+  return compiler_output_command('ir', buf, args)
+end
+
+function M.asm_command(buf, args)
+  return compiler_output_command('asm', buf, args)
+end
+
+local function show_output(kind, file, lines)
+  vim.cmd('botright new')
+  local buf = vim.api.nvim_get_current_buf()
+  vim.bo[buf].buftype = 'nofile'
+  vim.bo[buf].bufhidden = 'wipe'
+  vim.bo[buf].swapfile = false
+  vim.bo[buf].modifiable = true
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].filetype = 'tandem-' .. kind
+  vim.api.nvim_buf_set_name(buf, 'tandem-' .. kind .. '://' .. vim.fn.fnamemodify(file, ':t'))
+  vim.api.nvim_win_set_cursor(0, { 1, 0 })
+  return buf
+end
+
+local function run_output(kind, buf, args)
+  local command, err = compiler_output_command(kind, buf, args)
+  if not command then
+    return false, err
+  end
+  local shell = { 'sh', '-c', 'exec "$@" 2>&1', 'sh' }
+  for _, part in ipairs(command) do
+    shell[#shell + 1] = part
+  end
+  local output = vim.fn.systemlist(shell)
+  if vim.v.shell_error ~= 0 then
+    return false,
+      'tandem: ' .. kind .. ' exited ' .. vim.v.shell_error .. ': ' .. table.concat(output, '\n')
+  end
+  if #output == 0 then
+    return false, 'tandem: ' .. kind .. ' produced no output'
+  end
+  return show_output(kind, command[#command], output)
+end
+
+function M.ir(buf, args)
+  return run_output('ir', buf, args)
+end
+
+function M.asm(buf, args)
+  return run_output('asm', buf, args)
+end
+
 local function diagnostic_command(kind, buf, args)
   local file, err = saved_buffer_file(buf)
   if not file then
