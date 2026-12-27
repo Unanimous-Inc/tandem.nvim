@@ -44,6 +44,18 @@ create_job_command('TandemTest', tandem.test, 'Run the Tandem test suite with ta
 create_job_command('TandemCheck', tandem.check, 'Typecheck the current Tandem file with tandem check')
 create_job_command('TandemLint', tandem.lint, 'Lint the current Tandem file with tandem lint')
 
+local function create_output_command(name, fn, desc)
+  vim.api.nvim_create_user_command(name, function(opts)
+    local buf, err = fn(0, opts.fargs)
+    if not buf then
+      vim.notify(err, vim.log.levels.ERROR)
+    end
+  end, { nargs = '*', desc = desc })
+end
+
+create_output_command('TandemIr', tandem.ir, 'Print the LLVM IR for the current Tandem file')
+create_output_command('TandemAsm', tandem.asm, 'Print the assembly for the current Tandem file')
+
 local function create_lsp_command(name, fn, desc)
   vim.api.nvim_create_user_command(name, function()
     local id, err = fn(0)

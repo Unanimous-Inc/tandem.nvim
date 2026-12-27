@@ -12,7 +12,7 @@ semicolons and types.
 ![status](https://img.shields.io/badge/status-v0.1.0-blue)
 
 **Docs status:** documents the plugin against Tandem 4.13.0 and
-tandem-treesitter at `6f6f509`, checked at `1019a4e`.
+tandem-treesitter at `6f6f509`, checked at `1fd5fdc`.
 
 ## Install
 
@@ -99,6 +99,7 @@ queries and starts tree-sitter itself.
 | Formatting | `gq`, `:TandemFormat` (with an optional range), and `format_on_save` when you ask for it |
 | Diagnostics | `tdm-lsp` over stdio: `tandem check` errors and `tandem lint` warnings; `:TandemCheck` and `:TandemLint` run them into quickfix |
 | Build | `:TandemBuild [args...]` compiles the current saved `.tdm` file with `tandem build`, passing arguments before the file and streaming output into quickfix |
+| Compiler output | `:TandemIr [args...]` and `:TandemAsm [args...]` print the LLVM IR or assembly for the current saved `.tdm` file in a scratch buffer |
 | Code actions | `tdm-lsp` quick fixes: rename an unused binding to `_name`, insert a missing `;` at the end of the previous line |
 | LSP commands | `:TandemLspStart`, `:TandemLspStop` and `:TandemLspRestart` for the current Tandem buffer |
 | Hover | `tdm-lsp` shows the declaration of the name under the cursor: a function signature, a class/interface/enum/type header, a `let`/`const` line, a parameter's `name: type`, or the declaration an import names in the imported file |
@@ -276,6 +277,12 @@ set statusline+=%{v:lua.require'tandem'.statusline()}
 parses `file:line:col: message` lines into quickfix entries, opens the quickfix
 window, and reports a non-zero exit. An unsaved or unnamed buffer or a
 missing/non-executable compiler is reported before any job starts.
+
+`:TandemIr [args...]` and `:TandemAsm [args...]` run `tandem ir [args] <file>`
+and `tandem asm [args] <file>` on the current saved buffer and show the output
+in a scratch buffer (`buftype=nofile`, `filetype=tandem-ir` or `tandem-asm`).
+A non-zero exit reports the compiler output, and an unsaved or unnamed buffer
+or a missing/non-executable compiler is reported before the compiler runs.
 
 `:TandemRun [args...]` runs the current saved `.tdm` file with
 `tandem run <file> [-- args]`; `:TandemTest [args...]` runs `tandem test` in

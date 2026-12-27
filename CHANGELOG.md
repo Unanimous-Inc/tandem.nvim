@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `:TandemIr [args...]` and `:TandemAsm [args...]` run `tandem ir` and
+  `tandem asm` on the current saved buffer, passing arguments before the file,
+  and show the output in a scratch buffer with `filetype=tandem-ir` or
+  `tandem-asm`. A non-zero exit reports the compiler output, and an unsaved or
+  unnamed buffer or a missing/non-executable compiler is reported before the
+  compiler runs.
 - `:TandemBuild [args...]` compiles the current saved `.tdm` file with
   `tandem build [args] <file>`, passing compiler options before the file,
   streaming stdout and stderr into the quickfix list, parsing
