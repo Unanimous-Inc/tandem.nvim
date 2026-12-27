@@ -19,6 +19,9 @@
 - `format_buffer` leaves an already-formatted buffer unmodified, and reports a
   missing, empty, non-spawning or silent formatter instead of raising or
   emptying the buffer.
+- `scripts/probe.lua` reports `formatexpr` instead of the removed `formatprg`,
+  plus `foldmethod`, the formatter command and source, the compiler path and
+  the language server command.
 
 ## v0.1.0
 
