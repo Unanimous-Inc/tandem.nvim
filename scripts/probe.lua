@@ -150,6 +150,7 @@ else
       'hoverProvider',
       'definitionProvider',
       'referencesProvider',
+      'renameProvider',
       'documentSymbolProvider',
       'signatureHelpProvider',
       'inlayHintProvider',

@@ -1583,6 +1583,277 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('advertises rename', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', SAMPLE)
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local advertised = helpers.wait_for(function()
+        return client.server_capabilities.renameProvider ~= nil
+      end, TIMEOUT)
+      h.ok(advertised, 'tdm-lsp did not advertise renameProvider')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('prepares a rename for a local binding', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number { return a + b; }',
+        'const value = add(1, 2);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/prepareRename', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 1, character = 6 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'prepareRename request failed: ' .. vim.inspect(response))
+      local prepared = response.result
+      h.ok(prepared ~= nil, 'prepareRename returned nil')
+      h.equal(prepared.placeholder, 'value')
+      h.equal(prepared.range.start.line, 1)
+      h.equal(prepared.range.start.character, 6)
+      h.equal(prepared.range['end'].character, 11)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns nil from prepareRename for an unknown name', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void { println(missing); }',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/prepareRename', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 26 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'prepareRename request failed: ' .. vim.inspect(response))
+      h.equal(response.result, nil)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('renames a local binding and its uses', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number { return a + b; }',
+        'const value = add(1, 2);',
+        'println(value);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/rename', {
+        textDocument = { uri = uri },
+        position = { line = 1, character = 6 },
+        newName = 'total',
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'rename request failed: ' .. vim.inspect(response))
+      local changes = response.result.changes
+      h.ok(changes ~= nil, 'expected a changes workspace edit')
+      local edits = changes[uri]
+      h.equal(#edits, 2, 'expected declaration and use edits, got ' .. vim.inspect(edits))
+      h.equal(edits[1].range.start.line, 1)
+      h.equal(edits[1].range.start.character, 6)
+      h.equal(edits[1].range['end'].character, 11)
+      h.equal(edits[1].newText, 'total')
+      h.equal(edits[2].range.start.line, 2)
+      h.equal(edits[2].range.start.character, 8)
+      h.equal(edits[2].range['end'].character, 13)
+      h.equal(edits[2].newText, 'total')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('renames a function parameter and its uses', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number {',
+        '  return a + b;',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/rename', {
+        textDocument = { uri = uri },
+        position = { line = 1, character = 9 },
+        newName = 'left',
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'rename request failed: ' .. vim.inspect(response))
+      local edits = response.result.changes[uri]
+      h.equal(#edits, 2, 'expected declaration and use edits, got ' .. vim.inspect(edits))
+      h.equal(edits[1].range.start.line, 0)
+      h.equal(edits[1].range.start.character, 7)
+      h.equal(edits[1].range['end'].character, 8)
+      h.equal(edits[1].newText, 'left')
+      h.equal(edits[2].range.start.line, 1)
+      h.equal(edits[2].range.start.character, 9)
+      h.equal(edits[2].range['end'].character, 10)
+      h.equal(edits[2].newText, 'left')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('renames an imported function in both files', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area } from "./lib/geometry.tdm";',
+        'println(area(2));',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local imported_uri = vim.uri_from_fname(dir .. '/lib/geometry.tdm')
+      local response = client:request_sync('textDocument/rename', {
+        textDocument = { uri = uri },
+        position = { line = 1, character = 8 },
+        newName = 'surface',
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'rename request failed: ' .. vim.inspect(response))
+      local changes = response.result.changes
+      local app_edits = changes[uri]
+      h.equal(#app_edits, 2, 'expected import and use edits, got ' .. vim.inspect(app_edits))
+      h.equal(app_edits[1].range.start.line, 0)
+      h.equal(app_edits[1].range.start.character, 9)
+      h.equal(app_edits[1].range['end'].character, 13)
+      h.equal(app_edits[1].newText, 'surface')
+      h.equal(app_edits[2].range.start.line, 1)
+      h.equal(app_edits[2].range.start.character, 8)
+      h.equal(app_edits[2].range['end'].character, 12)
+      local lib_edits = changes[imported_uri]
+      h.equal(#lib_edits, 1, 'expected the imported declaration edit, got ' .. vim.inspect(lib_edits))
+      h.equal(lib_edits[1].range.start.line, 0)
+      h.equal(lib_edits[1].range.start.character, 10)
+      h.equal(lib_edits[1].range['end'].character, 14)
+      h.equal(lib_edits[1].newText, 'surface')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('renames an imported alias only in the current file', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area as shape } from "./lib/geometry.tdm";',
+        'println(shape(2));',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local imported_uri = vim.uri_from_fname(dir .. '/lib/geometry.tdm')
+      local response = client:request_sync('textDocument/rename', {
+        textDocument = { uri = uri },
+        position = { line = 1, character = 8 },
+        newName = 'form',
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'rename request failed: ' .. vim.inspect(response))
+      local changes = response.result.changes
+      local app_edits = changes[uri]
+      h.equal(#app_edits, 2, 'expected alias and use edits, got ' .. vim.inspect(app_edits))
+      h.equal(app_edits[1].range.start.line, 0)
+      h.equal(app_edits[1].range.start.character, 17)
+      h.equal(app_edits[1].range['end'].character, 22)
+      h.equal(app_edits[1].newText, 'form')
+      h.equal(app_edits[2].range.start.line, 1)
+      h.equal(app_edits[2].range.start.character, 8)
+      h.equal(app_edits[2].range['end'].character, 13)
+      h.equal(changes[imported_uri], nil, 'expected no edits in the imported file')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('renames a default import only in the current file', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/version.tdm', {
+        'export default fn version(): string { return "1"; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import version from "./lib/version.tdm";',
+        'println(version());',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local imported_uri = vim.uri_from_fname(dir .. '/lib/version.tdm')
+      local response = client:request_sync('textDocument/rename', {
+        textDocument = { uri = uri },
+        position = { line = 1, character = 8 },
+        newName = 'release',
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'rename request failed: ' .. vim.inspect(response))
+      local changes = response.result.changes
+      local app_edits = changes[uri]
+      h.equal(#app_edits, 2, 'expected import and use edits, got ' .. vim.inspect(app_edits))
+      h.equal(app_edits[1].range.start.line, 0)
+      h.equal(app_edits[1].range.start.character, 7)
+      h.equal(app_edits[1].range['end'].character, 14)
+      h.equal(app_edits[1].newText, 'release')
+      h.equal(app_edits[2].range.start.line, 1)
+      h.equal(app_edits[2].range.start.character, 8)
+      h.equal(app_edits[2].range['end'].character, 15)
+      h.equal(changes[imported_uri], nil, 'expected no edits in the imported file')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('rejects an invalid new name', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'const value = 1;',
+        'println(value);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/rename', {
+        textDocument = { uri = uri },
+        position = { line = 0, character = 6 },
+        newName = '1bad',
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'rename request failed: ' .. vim.inspect(response))
+      h.equal(response.result, nil)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns no edit when renaming an unknown name', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'println(missing);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/rename', {
+        textDocument = { uri = uri },
+        position = { line = 0, character = 8 },
+        newName = 'renamed',
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'rename request failed: ' .. vim.inspect(response))
+      h.equal(response.result, nil)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()

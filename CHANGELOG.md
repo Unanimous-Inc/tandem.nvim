@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `tdm-lsp` advertises `renameProvider` with `prepareProvider` and answers
+  `textDocument/prepareRename` and `textDocument/rename`. Prepare returns the
+  identifier's range and placeholder, or nothing for an unresolvable name.
+  Rename validates the new name as an identifier and returns a workspace edit:
+  local bindings and parameters change in the current file, a named import
+  without an alias changes the imported declaration and its uses in both
+  files, and an alias or default import changes only the current file.
+  `scripts/probe.lua` reports `renameProvider`.
 - `tdm-lsp` advertises `hoverProvider` and `definitionProvider` and answers
   `textDocument/hover` and `textDocument/definition` from the declarations in
   the document: functions, classes, interfaces, enums, type aliases,

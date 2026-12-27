@@ -103,6 +103,7 @@ queries and starts tree-sitter itself.
 | Hover | `tdm-lsp` shows the declaration of the name under the cursor: a function signature, a class/interface/enum/type header, a `let`/`const` line, a parameter's `name: type`, or the declaration an import names in the imported file |
 | Definition | `tdm-lsp` jumps to the declaration of the name under the cursor, in the same file or in the file an import names |
 | References | `tdm-lsp` lists every use of the name under the cursor in the current file and, for an import, the imported file; `includeDeclaration` controls whether the declaration is included |
+| Rename | `tdm-lsp` renames the name under the cursor and its uses: a local binding or parameter in the current file, a named import in the current file and the imported file, and an alias or default import only in the current file; `prepareRename` reports the range and placeholder |
 | Document symbols | `tdm-lsp` lists top-level functions, classes, interfaces, enums, types, externs, `let`/`const` bindings and function parameters for the outline |
 | Signature help | `tdm-lsp` shows the signature of the function being called and the active parameter, including imported and `extern` functions |
 | Inlay hints | `tdm-lsp` shows parameter names at call sites, skipping arguments that already use the parameter name |
@@ -142,6 +143,15 @@ imported file; the declaration is included when the request asks for it.
 Document symbols list the file's top-level declarations with their kinds and
 ranges, with function parameters as children. Run
 `vim.lsp.buf.references()` and `vim.lsp.buf.document_symbol()`.
+
+`tdm-lsp` also answers `textDocument/prepareRename` and
+`textDocument/rename`. Prepare returns the identifier's range and placeholder,
+or nothing for a name it cannot resolve. Rename validates the new name as an
+identifier, collects the declaration and uses, and returns a workspace edit:
+local bindings and parameters change in the current file; a named import
+without an alias changes the imported declaration and its uses in both files;
+an alias or default import changes only the current file. Run
+`vim.lsp.buf.rename()`.
 
 `tdm-lsp` also answers `textDocument/signatureHelp` inside a function call: it
 shows the callee's signature and the active parameter, counting commas at the
