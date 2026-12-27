@@ -586,6 +586,80 @@ function resolveImport(fromFile, source) {
   return null;
 }
 
+function sameSymbol(a, b) {
+  return (
+    a &&
+    b &&
+    a.uri === b.uri &&
+    a.name === b.name &&
+    a.token.line === b.token.line &&
+    a.token.character === b.token.character
+  );
+}
+
+function tokenRange(token) {
+  return {
+    start: { line: token.line, character: token.character },
+    end: { line: token.endLine, character: token.endCharacter },
+  };
+}
+
+function lineRange(text, starts, token) {
+  const end = lineEndOffset(text, starts, token.line);
+  return {
+    start: { line: token.line, character: token.character },
+    end: { line: token.line, character: end - starts[token.line] },
+  };
+}
+
+function blockRange(tokens, nameIndex) {
+  const body = functionRange(tokens, nameIndex);
+  if (!body) return null;
+  const open = tokens[body.start];
+  const close = tokens[body.end];
+  return {
+    start: { line: open.line, character: open.character },
+    end: { line: close.endLine, character: close.endCharacter },
+  };
+}
+
+const SYMBOL_KINDS = {
+  function: 12,
+  extern: 12,
+  class: 5,
+  interface: 11,
+  enum: 10,
+  type: 26,
+  let: 13,
+  const: 14,
+  parameter: 13,
+};
+
+function declarationRange(text, starts, analysis, declaration) {
+  const { tokens, functions } = analysis;
+  const index = tokens.indexOf(declaration.token);
+  if (declaration.kind === 'function') {
+    const fn = functions.find((f) => tokens[f.nameIndex] === declaration.token);
+    if (fn) {
+      return {
+        start: { line: tokens[fn.start].line, character: tokens[fn.start].character },
+        end: { line: tokens[fn.end].endLine, character: tokens[fn.end].endCharacter },
+      };
+    }
+  }
+  if (declaration.kind === 'class' || declaration.kind === 'interface' || declaration.kind === 'enum') {
+    const body = blockRange(tokens, index);
+    if (body) {
+      const keyword = tokens[index - 1] || declaration.token;
+      return {
+        start: { line: keyword.line, character: keyword.character },
+        end: body.end,
+      };
+    }
+  }
+  return lineRange(text, starts, declaration.token);
+}
+
 class Server {
   constructor() {
     this.documents = new Map(); // uri -> { text, version }
