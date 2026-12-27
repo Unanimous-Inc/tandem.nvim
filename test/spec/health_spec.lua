@@ -313,6 +313,25 @@ h.describe(':checkhealth tandem', function()
       end)
     end)
   end)
+
+  h.it('names the parser fix when the parser file fails to load', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler, formatter = fake_tools(dir)
+        tandem.config.compiler = compiler
+        tandem.config.formatter = { formatter }
+        tandem.config.lsp_command = { 'node', root .. '/bin/tdm-lsp.mjs' }
+        with_parser_add(function()
+          error('ABI mismatch')
+        end, function()
+          local calls = capture_health()
+          h.ok(find(calls, 'info', 'rebuild the parser'), 'expected the parser fix to say to rebuild')
+          h.ok(find(calls, 'info', 'scripts/install.fish'), 'expected the parser fix to name install.fish')
+        end)
+      end)
+    end)
+  end)
 end)
 
 h.run()
