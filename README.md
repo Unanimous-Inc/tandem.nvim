@@ -112,10 +112,15 @@ Formatting and diagnostics need the Tandem compiler, because they *are* the
 compiler: `bin/tdm-fmt` runs `tandem fmt` and `bin/tdm-lsp.mjs` runs
 `tandem check` and `tandem lint`. The plugin looks for it in this order:
 
-1. `$TANDEM_BIN`
-2. `tandem` on `$PATH`
-3. `~/projects/tandem/bin/tandem` and `~/Projects/tandem/bin/tandem`
-4. `require('tandem').setup({ compiler = '/path/to/tandem' })`
+1. `require('tandem').setup({ compiler = '/path/to/tandem' })`
+2. `$TANDEM_BIN`
+3. `vim.g.tandem_bin`
+4. `tandem` on `$PATH`
+5. `~/projects/tandem/bin/tandem`, `~/Projects/tandem/bin/tandem`,
+   `~/.capy/projects/tandem/tandem/bin/tandem` and `~/tandem/bin/tandem`
+
+`tdm-fmt` and `tdm-lsp` look at `$TANDEM_BIN`, then `tandem` on `$PATH`, then
+the same checkout paths, and only use a candidate that is an executable file.
 
 `:checkhealth tandem` says which one it used.
 
