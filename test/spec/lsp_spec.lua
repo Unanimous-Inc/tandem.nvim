@@ -2352,6 +2352,34 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('links a named import to the imported file', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area } from "./lib/geometry.tdm";',
+        'println(area(2));',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentLink', {
+        textDocument = { uri = uri },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentLink request failed: ' .. vim.inspect(response))
+      local links = response.result
+      h.equal(#links, 1, 'expected one import link, got ' .. vim.inspect(links))
+      h.equal(links[1].range.start.line, 0)
+      h.equal(links[1].range.start.character, 21)
+      h.equal(links[1].range['end'].character, 41)
+      h.equal(links[1].target, vim.uri_from_fname(dir .. '/lib/geometry.tdm'))
+      h.contains(links[1].tooltip, './lib/geometry.tdm')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
