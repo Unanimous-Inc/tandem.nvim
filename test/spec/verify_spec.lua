@@ -1,0 +1,33 @@
+local h = require('test.harness')
+local helpers = require('test.helpers')
+
+local root = vim.g.tandem_test_root
+
+h.describe('scripts/verify.fish', function()
+  h.it('reports the filetype, parser, queries and buffer settings for a .tdm file', function()
+    helpers.with_tempdir(function(dir)
+      local path = helpers.write(dir .. '/sample.tdm', {
+        'fn main(): void {',
+        '  return;',
+        '}',
+      })
+      local result = vim.system({ 'fish', root .. '/scripts/verify.fish', path, '--clean' }, { text = true }):wait()
+      h.equal(result.code, 0, 'verify.fish failed: ' .. tostring(result.stderr))
+      h.contains(result.stdout, 'filetype:      tdm')
+      h.contains(result.stdout, 'commentstring: // %s')
+      h.contains(result.stdout, 'shiftwidth:    2')
+      h.contains(result.stdout, 'parser:        active')
+      h.contains(result.stdout, 'query highlights: loaded')
+      h.contains(result.stdout, 'query folds:    loaded')
+      h.contains(result.stdout, 'query injections: loaded')
+    end)
+  end)
+
+  h.it('prints usage and exits 2 without a file', function()
+    local result = vim.system({ 'fish', root .. '/scripts/verify.fish' }, { text = true }):wait()
+    h.equal(result.code, 2)
+    h.contains(result.stderr, 'usage: scripts/verify.fish')
+  end)
+end)
+
+h.run()
