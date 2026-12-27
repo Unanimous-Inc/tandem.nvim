@@ -72,7 +72,11 @@ set -l status_code 0
 for name in $names
     set -l source $treesitter/queries/$name.scm
     set -l destination $root/queries/tandem/$name.scm
-    set -l tmp (mktemp)
+    set -l tmp (mktemp 2>/dev/null)
+    if test -z "$tmp"; or not test -f "$tmp"
+        echo "sync-queries: cannot create a temp file" >&2
+        exit 1
+    end
     printf '; Copied from Unanimous-Inc/tandem-treesitter queries/%s.scm.\n; Edit it there and re-run scripts/sync-queries.fish; this copy is what Neovim loads.\n' $name >$tmp
     sed -e '/^; Copied verbatim from Unanimous-Inc\/tandem-treesitter queries\//d' \
         -e '/^; Copied from Unanimous-Inc\/tandem-treesitter queries\//d' \
