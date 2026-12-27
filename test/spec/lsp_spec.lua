@@ -1419,6 +1419,35 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('returns inlay hints for nested calls', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn inner(x: number, y: number): number { return x + y; }',
+        'fn outer(a: number, b: number): number { return a + b; }',
+        'const value = outer(inner(1, 2), 3);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/inlayHint', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        range = { start = { line = 0, character = 0 }, ['end'] = { line = 100, character = 0 } },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'inlayHint request failed: ' .. vim.inspect(response))
+      local hints = response.result
+      h.equal(#hints, 4, 'expected four parameter hints, got ' .. vim.inspect(hints))
+      h.equal(hints[1].position.character, 20)
+      h.equal(hints[1].label, 'a:')
+      h.equal(hints[2].position.character, 26)
+      h.equal(hints[2].label, 'x:')
+      h.equal(hints[3].position.character, 29)
+      h.equal(hints[3].label, 'y:')
+      h.equal(hints[4].position.character, 33)
+      h.equal(hints[4].label, 'b:')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
