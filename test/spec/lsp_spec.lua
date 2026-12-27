@@ -1743,6 +1743,41 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('renames an imported alias only in the current file', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area as shape } from "./lib/geometry.tdm";',
+        'println(shape(2));',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local imported_uri = vim.uri_from_fname(dir .. '/lib/geometry.tdm')
+      local response = client:request_sync('textDocument/rename', {
+        textDocument = { uri = uri },
+        position = { line = 1, character = 8 },
+        newName = 'form',
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'rename request failed: ' .. vim.inspect(response))
+      local changes = response.result.changes
+      local app_edits = changes[uri]
+      h.equal(#app_edits, 2, 'expected alias and use edits, got ' .. vim.inspect(app_edits))
+      h.equal(app_edits[1].range.start.line, 0)
+      h.equal(app_edits[1].range.start.character, 17)
+      h.equal(app_edits[1].range['end'].character, 22)
+      h.equal(app_edits[1].newText, 'form')
+      h.equal(app_edits[2].range.start.line, 1)
+      h.equal(app_edits[2].range.start.character, 8)
+      h.equal(app_edits[2].range['end'].character, 13)
+      h.equal(changes[imported_uri], nil, 'expected no edits in the imported file')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
