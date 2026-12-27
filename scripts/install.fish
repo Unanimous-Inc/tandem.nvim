@@ -172,8 +172,17 @@ if test $build_parser -eq 1
         exit 1
     end
 
+    # The grammar carries an external scanner (src/scanner.c) for the tokens an
+    # LR table cannot lex on its own. Without it the shared object links but
+    # fails to load with `undefined symbol: tree_sitter_tandem_external_scanner_create`,
+    # which Neovim reports as no parser at all.
+    set -l sources $treesitter/src/parser.c
+    if test -f $treesitter/src/scanner.c
+        set sources $sources $treesitter/src/scanner.c
+    end
+
     echo "building $root/parser/tandem.$extension with $cc"
-    $cc -O2 -fPIC -shared -I $treesitter/src $treesitter/src/parser.c -o $root/parser/tandem.$extension
+    $cc -O2 -fPIC -shared -I $treesitter/src $sources -o $root/parser/tandem.$extension
     if test $status -ne 0
         echo "tdm-install: the parser did not compile" >&2
         exit 1
