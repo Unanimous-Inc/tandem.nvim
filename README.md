@@ -159,7 +159,8 @@ shapes they were written for:
 [Unanimous-Inc/tandem-treesitter](https://github.com/Unanimous-Inc/tandem-treesitter)
 holds the grammar: `grammar.js`, the generated parser, and the three query
 files, which this plugin carries a copy of (`scripts/sync-queries.fish` keeps
-them identical). It is pinned to the language rather than to a version: the
+them identical, and `scripts/sync-queries.fish --check` exits 1 when a copy is
+out of date). It is pinned to the language rather than to a version: the
 grammar is pre-1.0, and a grammar that drifts from the compiler is worse than
 one that moves with it.
 
