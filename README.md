@@ -92,7 +92,7 @@ queries and starts tree-sitter itself.
 | Folding | `foldmethod=expr` over blocks, literals, argument and parameter lists |
 | Indent | bracket depth over blocks, parens and literals, matching `tandem fmt` for `} else {`, switch case bodies and arrow blocks; strings, templates, regexes and comments are skipped; two spaces |
 | Comments | `// %s`; `/* */` for blocks |
-| Formatting | `gq`, `:TandemFormat`, and `format_on_save` when you ask for it |
+| Formatting | `gq`, `:TandemFormat` (with an optional range), and `format_on_save` when you ask for it |
 | Diagnostics | `tdm-lsp` over stdio: `tandem check` errors and `tandem lint` warnings |
 
 `:checkhealth tandem` prints one line per requirement — filetype, parser,
@@ -132,6 +132,11 @@ Setup is optional; the defaults are what is described above.
 
 `conform.nvim` is picked up automatically when it is installed, as the formatter
 named `tandem`, so `formatters_by_ft = { tdm = { 'tandem' } }` works.
+
+`gq` and `:TandemFormat` format the lines they are given, or the whole buffer
+when no range is given; `:1,5TandemFormat` formats lines 1 to 5. A range is
+sent to `tdm-fmt` as those lines, so a snippet that does not parse is left
+unchanged. Vim's own text reflow is never used as a fallback.
 
 ## How the two commands are shaped
 
