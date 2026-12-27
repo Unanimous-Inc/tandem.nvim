@@ -121,6 +121,12 @@ if test $copy_mode -eq 1
     cp $root/plugin/tandem.lua $site/plugin/tandem.lua
     cp -r $root/lua/tandem $site/lua/tandem
     cp -r $root/queries/tandem $site/queries/tandem
+    for path in ftdetect/tdm.lua ftplugin/tdm.lua indent/tdm.lua plugin/tandem.lua lua/tandem/init.lua queries/tandem/highlights.scm
+        if not test -f $site/$path
+            echo "tdm-install: FAILED to copy $site/$path" >&2
+            exit 1
+        end
+    end
     echo "copied the plugin"
 else
     ln -sf $root/ftdetect/tdm.lua $site/ftdetect/tdm.lua
