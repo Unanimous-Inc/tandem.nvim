@@ -28,6 +28,23 @@ h.describe('tandem.setup', function()
       end)
     end)
   end)
+
+  h.it('formats on write when format_on_save is enabled', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local formatter = helpers.executable(
+          dir .. '/fmt',
+          '#!/bin/sh\ncat >/dev/null\nprintf "const x: number = 1;\\n"\n'
+        )
+        tandem.setup({ lsp = false, formatter = { formatter }, format_on_save = true })
+        local path = helpers.write(dir .. '/sample.tdm', { 'const   x:number=1;' })
+        local buf = helpers.open(path)
+        vim.cmd('write')
+        h.equal(helpers.lines(buf), { 'const x: number = 1;' })
+      end)
+    end)
+  end)
 end)
 
 h.run()
