@@ -67,6 +67,14 @@ end) or '?')
 line('compiler:      %s', safe(function()
   return require('tandem').compiler_path()
 end) or 'MISSING')
+line('lsp command:   %s', safe(function()
+  local tandem = require('tandem')
+  if not tandem.config.lsp then
+    return 'disabled'
+  end
+  local command = tandem.lsp_command()
+  return command and table.concat(command, ' ') or 'not found'
+end) or '?')
 
 local parser = safe(function()
   return vim.treesitter.get_parser(buf, 'tandem')
