@@ -7,7 +7,7 @@
 #
 # Usage: scripts/sync-queries.fish [--treesitter PATH]
 
-set -l here (cd (dirname (status filename)); and pwd)
+set -l here (realpath (dirname (status filename)))
 set -l root (realpath $here/..)
 set -l treesitter (realpath $root/../tandem-treesitter)
 

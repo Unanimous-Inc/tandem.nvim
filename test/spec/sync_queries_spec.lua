@@ -1,0 +1,105 @@
+local h = require('test.harness')
+local helpers = require('test.helpers')
+
+local root = vim.g.tandem_test_root
+
+local HEADER = {
+  '; Copied from Unanimous-Inc/tandem-treesitter queries/%s.scm.',
+  '; Edit it there and re-run scripts/sync-queries.fish; this copy is what Neovim loads.',
+}
+
+local function copy_repo(dir)
+  local copy = dir .. '/tandem.nvim'
+  local result = vim.system({ 'cp', '-r', root, copy }, { text = true }):wait()
+  h.equal(result.code, 0, 'could not copy the repository: ' .. tostring(result.stderr))
+  vim.fn.delete(copy .. '/.git', 'rf')
+  vim.fn.delete(copy .. '/parser', 'rf')
+  return copy
+end
+
+local function make_treesitter(dir)
+  local grammar = dir .. '/grammar'
+  vim.fn.mkdir(grammar .. '/queries', 'p')
+  helpers.write(grammar .. '/queries/highlights.scm', {
+    '; highlights body',
+    '(foo) @bar',
+  })
+  helpers.write(grammar .. '/queries/folds.scm', {
+    '; Copied verbatim from Unanimous-Inc/tandem-treesitter queries/folds.scm.',
+    '; Edit it there and re-run scripts/sync-queries.fish; this copy is what Neovim loads.',
+    '; folds body',
+    '(block) @fold',
+  })
+  helpers.write(grammar .. '/queries/injections.scm', {
+    '; injections body',
+  })
+  return grammar
+end
+
+local function run(copy, args, cwd)
+  local command = { 'fish', copy .. '/scripts/sync-queries.fish' }
+  for _, arg in ipairs(args or {}) do
+    command[#command + 1] = arg
+  end
+  return vim.system(command, { cwd = cwd, text = true }):wait()
+end
+
+local function destination(copy, name)
+  return copy .. '/queries/tandem/' .. name .. '.scm'
+end
+
+local function count_headers(text)
+  local count = 0
+  for line in text:gmatch('[^\n]+') do
+    if line:match('^; Copied') then
+      count = count + 1
+    end
+  end
+  return count
+end
+
+local function with_env(name, value, fn)
+  local saved = vim.env[name]
+  vim.env[name] = value
+  local ok, err = xpcall(fn, debug.traceback)
+  vim.env[name] = saved
+  if not ok then
+    error(err, 0)
+  end
+end
+
+h.describe('scripts/sync-queries.fish', function()
+  h.it('resolves a relative --treesitter path from the caller directory', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      make_treesitter(dir)
+      local result = run(copy, { '--treesitter', 'grammar' }, dir)
+      h.equal(result.code, 0, 'relative path failed: ' .. tostring(result.stderr))
+      h.contains(helpers.read(destination(copy, 'highlights')), '; highlights body')
+    end)
+  end)
+
+  h.it('fails when the treesitter directory has no queries', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local empty = dir .. '/empty'
+      vim.fn.mkdir(empty, 'p')
+      local result = run(copy, { '--treesitter', empty }, dir)
+      h.equal(result.code, 1)
+      h.contains(result.stderr, 'queries')
+    end)
+  end)
+
+  h.it('uses TANDEM_TREESITTER when no flag is given', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local grammar = make_treesitter(dir)
+      with_env('TANDEM_TREESITTER', grammar, function()
+        local result = run(copy, {}, dir)
+        h.equal(result.code, 0, 'env fallback failed: ' .. tostring(result.stderr))
+      end)
+    end)
+  end)
+end)
+
+h.run()
