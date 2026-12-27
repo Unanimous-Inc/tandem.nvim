@@ -19,6 +19,21 @@ local function report(ok, detail, fix)
   end
 end
 
+local function needs_node(command)
+  if command[1] == 'node' then
+    return true
+  end
+  if command[1] == 'tdm-lsp' then
+    local path = vim.fn.exepath('tdm-lsp')
+    if path == '' then
+      return false
+    end
+    local first = vim.fn.readfile(path, '', 1)[1]
+    return first ~= nil and first:find('node', 1, true) ~= nil
+  end
+  return false
+end
+
 function M.check()
   local tandem = require('tandem')
 
@@ -79,6 +94,12 @@ function M.check()
       'tdm-lsp not found: no diagnostics, no formatting from the server',
       'put tdm-lsp on $PATH (scripts/install.fish links it into ~/.local/bin) or set lsp_command'
     )
+  elseif needs_node(lsp) and vim.fn.executable('node') ~= 1 then
+    report(
+      false,
+      'tdm-lsp needs node: node is not executable',
+      'install node or set lsp_command to a server that runs without it'
+    )
   else
     local client_ok = #compat.lsp_clients({ name = 'tdm-lsp' }) > 0
     report(
@@ -87,11 +108,31 @@ function M.check()
     )
   end
 
-  -- 6. what the compiler says about itself
+  -- 6. the compiler itself
   local bin = tandem.compiler_path()
-  if bin then
+  if not bin then
+    report(
+      false,
+      'tandem compiler not found: formatting and diagnostics cannot run',
+      'set $TANDEM_BIN, put tandem on $PATH, or set setup({ compiler = ... })'
+    )
+  elseif vim.fn.executable(bin) ~= 1 then
+    report(
+      false,
+      'tandem compiler not executable: ' .. bin,
+      'set $TANDEM_BIN or setup({ compiler = ... }) to an executable tandem binary'
+    )
+  else
     local version = vim.fn.system({ bin, '--version' })
-    compat.health_info('- tandem: ' .. vim.trim(version or 'unknown') .. ' (' .. bin .. ')')
+    if vim.v.shell_error ~= 0 then
+      report(
+        false,
+        'tandem --version failed: ' .. vim.trim(version or ''),
+        'check that ' .. bin .. ' is a working tandem compiler'
+      )
+    else
+      compat.health_info('- tandem: ' .. vim.trim(version or 'unknown') .. ' (' .. bin .. ')')
+    end
   end
 end
 

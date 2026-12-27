@@ -42,6 +42,10 @@
   directory, and compiler discovery skips non-executable candidates and checks
   the `~/.capy` and `~/tandem` checkouts. `compiler_path()` now honors
   `$TANDEM_BIN` and the same checkouts, matching the README.
+- `:checkhealth tandem` reports a missing or non-executable compiler, a failing
+  `tandem --version`, and a `tdm-lsp` that needs `node` when `node` is not
+  executable, each with the fix; previously a missing compiler printed no line
+  and the bundled formatter still read as ok.
 
 ## v0.1.0
 
