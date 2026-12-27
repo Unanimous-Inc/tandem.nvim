@@ -243,6 +243,17 @@ h.describe('scripts/install.fish', function()
       h.contains(result.stderr, '--treesitter needs a path')
     end)
   end)
+
+  h.it('rejects a flag as the --data-dir value', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local result = vim
+        .system({ 'fish', copy .. '/scripts/install.fish', '--data-dir', '--copy' }, { text = true })
+        :wait()
+      h.equal(result.code, 2)
+      h.contains(result.stderr, '--data-dir needs a directory')
+    end)
+  end)
 end)
 
 h.run()
