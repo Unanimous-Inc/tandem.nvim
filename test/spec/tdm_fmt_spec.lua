@@ -81,6 +81,17 @@ h.describe('bin/tdm-fmt', function()
       h.equal(#leftovers, 0, 'expected no scratch files left: ' .. vim.inspect(leftovers))
     end)
   end)
+
+  h.it('finds tandem on $PATH when TANDEM_BIN is not set', function()
+    helpers.with_tempdir(function(dir)
+      local bin = dir .. '/bin'
+      vim.fn.mkdir(bin, 'p')
+      fake_compiler(bin .. '/tandem', '#!/bin/sh\nprintf "from path\\n" > "$2"\n')
+      local result = run_fmt({ PATH = bin .. ':/usr/bin:/bin', HOME = dir })
+      h.equal(result.code, 0, 'tdm-fmt failed: ' .. tostring(result.stderr))
+      h.equal(result.stdout, 'from path\n')
+    end)
+  end)
 end)
 
 h.run()
