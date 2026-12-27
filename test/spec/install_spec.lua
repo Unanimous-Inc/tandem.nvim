@@ -334,6 +334,17 @@ h.describe('scripts/install.fish', function()
       h.ok(vim.uv.fs_stat(data .. '/site/lua/tandem/tandem') == nil, 'expected no nested symlink')
     end)
   end)
+
+  h.it('fails when linking cannot place a link', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local data = dir .. '/data'
+      helpers.write(data .. '/site/ftdetect', 'not a directory')
+      local result = install(copy, data)
+      h.equal(result.code, 1)
+      h.contains(result.stderr, 'FAILED to link')
+    end)
+  end)
 end)
 
 h.run()
