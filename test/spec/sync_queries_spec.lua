@@ -4,7 +4,7 @@ local helpers = require('test.helpers')
 local root = vim.g.tandem_test_root
 
 local HEADER = {
-  '; Copied verbatim from Unanimous-Inc/tandem-treesitter queries/%s.scm.',
+  '; Copied from Unanimous-Inc/tandem-treesitter queries/%s.scm.',
   '; Edit it there and re-run scripts/sync-queries.fish; this copy is what Neovim loads.',
 }
 

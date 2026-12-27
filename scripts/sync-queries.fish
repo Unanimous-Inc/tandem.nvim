@@ -33,8 +33,9 @@ mkdir -p $root/queries/tandem
 for name in highlights folds injections
     set -l source $treesitter/queries/$name.scm
     set -l destination $root/queries/tandem/$name.scm
-    printf '; Copied verbatim from Unanimous-Inc/tandem-treesitter queries/%s.scm.\n; Edit it there and re-run scripts/sync-queries.fish; this copy is what Neovim loads.\n' $name >$destination
+    printf '; Copied from Unanimous-Inc/tandem-treesitter queries/%s.scm.\n; Edit it there and re-run scripts/sync-queries.fish; this copy is what Neovim loads.\n' $name >$destination
     sed -e '/^; Copied verbatim from Unanimous-Inc\/tandem-treesitter queries\//d' \
+        -e '/^; Copied from Unanimous-Inc\/tandem-treesitter queries\//d' \
         -e '/^; Edit it there and re-run scripts\/sync-queries.fish/d' \
         $source >>$destination
     echo "synced $destination"
