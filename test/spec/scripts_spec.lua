@@ -92,6 +92,29 @@ h.describe('scripts/test.fish', function()
     end)
   end)
 
+  h.it('builds a grammar with no scanner without passing one', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local grammar = dir .. '/grammar'
+      vim.fn.mkdir(grammar .. '/src', 'p')
+      helpers.write(grammar .. '/src/parser.c', 'int tandem_dummy(void) { return 0; }\n')
+      local log = dir .. '/gcc-args'
+      local bin = fake_tool_bin(
+        dir,
+        'gcc',
+        '#!/bin/sh\nprintf \'%s\\n\' "$@" > ' .. log .. '\nout=\nwhile [ $# -gt 0 ]; do\n  if [ "$1" = "-o" ]; then out="$2"; shift 2; else shift; fi\ndone\n[ -n "$out" ] || exit 1\n: > "$out"\n'
+      )
+      local result = vim.system({ vim.fn.exepath('fish'), copy .. '/scripts/test.fish', 'no-such-spec' }, {
+        env = { PATH = bin, TANDEM_TREESITTER = grammar },
+        text = true,
+      }):wait()
+      h.equal(result.code, 2)
+      local args = helpers.read(log)
+      h.contains(args, grammar .. '/src/parser.c')
+      h.ok(not args:find('scanner.c', 1, true), 'a grammar with no scanner must not pass one to the compiler')
+    end)
+  end)
+
   h.it('fails the suite when the query copies drift from the grammar', function()
     helpers.with_tempdir(function(dir)
       local copy = copy_repo(dir)
