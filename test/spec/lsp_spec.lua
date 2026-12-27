@@ -969,6 +969,52 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('lists document symbols with their kinds', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number {',
+        '  const total = a + b;',
+        '  return total;',
+        '}',
+        'class Vec {',
+        '  x: number;',
+        '}',
+        'interface Shape {',
+        '  area(): number;',
+        '}',
+        'enum Color {',
+        '  Red,',
+        '}',
+        'type Point = { x: number, y: number };',
+        'extern fn puts(s: string): void;',
+        'const PI: number = 3.14;',
+        'let count: number = 0;',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/documentSymbol', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentSymbol request failed: ' .. vim.inspect(response))
+      local symbols = response.result
+      h.equal(#symbols, 8, 'expected eight top-level symbols, got ' .. vim.inspect(symbols))
+      local by_name = {}
+      for _, symbol in ipairs(symbols) do
+        by_name[symbol.name] = symbol
+      end
+      h.equal(by_name.add.kind, 12)
+      h.equal(by_name.Vec.kind, 5)
+      h.equal(by_name.Shape.kind, 11)
+      h.equal(by_name.Color.kind, 10)
+      h.equal(by_name.Point.kind, 26)
+      h.equal(by_name.puts.kind, 12)
+      h.equal(by_name.PI.kind, 14)
+      h.equal(by_name.count.kind, 13)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
