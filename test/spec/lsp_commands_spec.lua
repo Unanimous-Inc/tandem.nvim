@@ -125,6 +125,23 @@ h.describe('tandem lsp commands', function()
       h.contains(err, 'disabled')
     end)
   end)
+
+  h.it('reports when restart_lsp has no language server command', function()
+    with_lsp_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        tandem.config.lsp = true
+        tandem.config.lsp_command = nil
+        local empty = dir .. '/empty'
+        vim.fn.mkdir(empty, 'p')
+        with_env({ PATH = empty }, function()
+          local ok, err = tandem.restart_lsp(0)
+          h.equal(ok, false)
+          h.contains(err, 'language server')
+        end)
+      end)
+    end)
+  end)
 end)
 
 h.run()
