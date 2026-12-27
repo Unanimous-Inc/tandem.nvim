@@ -53,7 +53,7 @@ while test $i -le (count $argv)
             set treesitter (realpath $argv[(math $i + 1)])
             set i (math $i + 1)
         case --data-dir
-            if test $i -ge (count $argv)
+            if test $i -ge (count $argv); or string match -q -- '-*' $argv[(math $i + 1)]
                 echo "tdm-install: --data-dir needs a directory" >&2
                 exit 2
             end
