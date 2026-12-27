@@ -103,7 +103,15 @@ function M.check()
     )
   else
     local version = vim.fn.system({ bin, '--version' })
-    compat.health_info('- tandem: ' .. vim.trim(version or 'unknown') .. ' (' .. bin .. ')')
+    if vim.v.shell_error ~= 0 then
+      report(
+        false,
+        'tandem --version failed: ' .. vim.trim(version or ''),
+        'check that ' .. bin .. ' is a working tandem compiler'
+      )
+    else
+      compat.health_info('- tandem: ' .. vim.trim(version or 'unknown') .. ' (' .. bin .. ')')
+    end
   end
 end
 
