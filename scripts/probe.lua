@@ -44,8 +44,8 @@ end) or '?')
 line('shiftwidth:    %s', safe(function()
   return vim.bo[buf].shiftwidth
 end) or '?')
-line('formatprg:     %s', safe(function()
-  return vim.bo[buf].formatprg
+line('formatexpr:    %s', safe(function()
+  return vim.bo[buf].formatexpr
 end) or '?')
 line('indentexpr:    %s', safe(function()
   return vim.bo[buf].indentexpr
