@@ -460,6 +460,7 @@ function analyzeDocument(text) {
     const next = tokens[i + 1];
     if (!next) continue;
     if (token.text === 'fn') {
+      if (tokens[i - 1] && tokens[i - 1].type === 'identifier' && tokens[i - 1].text === 'extern') continue;
       let nameIndex = i + 1;
       if (tokens[nameIndex] && tokens[nameIndex].type === 'punct' && tokens[nameIndex].text === '*') nameIndex++;
       const nameToken = tokens[nameIndex];
