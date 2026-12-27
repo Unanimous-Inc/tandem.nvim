@@ -913,7 +913,7 @@ class Server {
   // The declaration of the identifier under the cursor: a parameter or local
   // of the enclosing function, a file-level declaration, or the declaration
   // an import names in the imported file.
-  resolveSymbol(uri, analysis, token) {
+  resolveSymbol(uri, analysis, token, targetCache) {
     const local = findDeclaration(analysis, token);
     if (local) return { ...local, uri };
     const imported = analysis.imports.get(token.text);
@@ -922,13 +922,17 @@ class Server {
     if (!file) return null;
     const target = resolveImport(file, imported.source);
     if (!target) return null;
-    let targetText;
-    try {
-      targetText = fs.readFileSync(target, 'utf8');
-    } catch {
-      return null;
+    let targetAnalysis = targetCache ? targetCache.get(target) : null;
+    if (!targetAnalysis) {
+      let targetText;
+      try {
+        targetText = fs.readFileSync(target, 'utf8');
+      } catch {
+        return null;
+      }
+      targetAnalysis = analyzeDocument(targetText);
+      if (targetCache) targetCache.set(target, targetAnalysis);
     }
-    const targetAnalysis = analyzeDocument(targetText);
     const declaration =
       imported.kind === 'default'
         ? findDefaultExport(targetAnalysis)
@@ -982,6 +986,63 @@ class Server {
         end: { line: found.token.endLine, character: found.token.endCharacter },
       },
     };
+  }
+
+  references(params) {
+    const uri = params && params.textDocument ? params.textDocument.uri : null;
+    const position = params && params.position ? params.position : null;
+    if (!uri || !position) return null;
+    const includeDeclaration = !!(params.context && params.context.includeDeclaration);
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const token = tokenAtPosition(analysis.tokens, position);
+    if (!token) return null;
+    const cache = new Map();
+    const found = this.resolveSymbol(uri, analysis, token, cache);
+    if (!found) return null;
+    const locations = [];
+    const seen = new Set();
+    const add = (targetUri, t) => {
+      const key = `${targetUri}:${t.line}:${t.character}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      locations.push({ uri: targetUri, range: tokenRange(t) });
+    };
+    for (const t of analysis.tokens) {
+      if (t.type !== 'identifier') continue;
+      const resolved = this.resolveSymbol(uri, analysis, t, cache);
+      if (!sameSymbol(resolved, found)) continue;
+      if (
+        !includeDeclaration &&
+        resolved.uri === uri &&
+        t.line === found.token.line &&
+        t.character === found.token.character
+      ) {
+        continue;
+      }
+      add(uri, t);
+    }
+    if (found.uri !== uri) {
+      const targetFile = filePath(found.uri);
+      const targetAnalysis = targetFile ? cache.get(targetFile) : null;
+      if (targetAnalysis) {
+        for (const t of targetAnalysis.tokens) {
+          if (t.type !== 'identifier') continue;
+          const resolved = this.resolveSymbol(found.uri, targetAnalysis, t, cache);
+          if (!sameSymbol(resolved, found)) continue;
+          if (
+            !includeDeclaration &&
+            t.line === found.token.line &&
+            t.character === found.token.character
+          ) {
+            continue;
+          }
+          add(found.uri, t);
+        }
+      }
+    }
+    return locations;
   }
 
   format(uri) {
