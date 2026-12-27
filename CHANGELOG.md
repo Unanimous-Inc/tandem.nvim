@@ -46,6 +46,10 @@
   `tandem --version`, and a `tdm-lsp` that needs `node` when `node` is not
   executable, each with the fix; previously a missing compiler printed no line
   and the bundled formatter still read as ok.
+- `scripts/install.fish` rejects unknown options, treats a following flag as a
+  missing `--treesitter` or `--data-dir` value, and fails when `--treesitter`
+  names a directory that does not exist instead of falling back to the default
+  checkout.
 
 ## v0.1.0
 
