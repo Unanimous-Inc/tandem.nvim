@@ -1015,6 +1015,46 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('reports document symbol ranges and selection ranges', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number): number {',
+        '  return a;',
+        '}',
+        'class Vec {',
+        '  x: number;',
+        '}',
+        'const PI: number = 3.14;',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/documentSymbol', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentSymbol request failed: ' .. vim.inspect(response))
+      local by_name = {}
+      for _, symbol in ipairs(response.result) do
+        by_name[symbol.name] = symbol
+      end
+      local add = by_name.add
+      h.equal(add.range.start.line, 0)
+      h.equal(add.range['end'].line, 2)
+      h.equal(add.selectionRange.start.line, 0)
+      h.equal(add.selectionRange.start.character, 3)
+      h.equal(add.selectionRange['end'].character, 6)
+      local vec = by_name.Vec
+      h.equal(vec.range.start.line, 3)
+      h.equal(vec.range['end'].line, 5)
+      h.equal(vec.selectionRange.start.line, 3)
+      h.equal(vec.selectionRange.start.character, 6)
+      local pi = by_name.PI
+      h.equal(pi.range.start.line, 6)
+      h.equal(pi.selectionRange.start.character, 6)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
