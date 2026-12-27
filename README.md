@@ -180,6 +180,16 @@ an empty string outside Tandem buffers, so it can be added globally:
 set statusline+=%{v:lua.require'tandem'.statusline()}
 ```
 
+## Running and testing
+
+`:TandemRun [args...]` runs the current saved `.tdm` file with
+`tandem run <file> [-- args]`; `:TandemTest [args...]` runs `tandem test` in
+the project root (the nearest `.git` or `package.tdm`, else the file's
+directory). Both stream stdout and stderr into the quickfix list, parse
+`file:line:col: message` lines into quickfix entries, and open the quickfix
+window. An unsaved buffer or a missing/non-executable compiler is reported
+before any job starts.
+
 ## How the two commands are shaped
 
 They exist because `tandem fmt` takes a path and rewrites it in place, and
