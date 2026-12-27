@@ -867,6 +867,34 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('answers references for a function parameter', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number {',
+        '  const total = a + b;',
+        '  return total;',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/references', {
+        textDocument = { uri = uri },
+        position = { line = 1, character = 16 },
+        context = { includeDeclaration = true },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'references request failed: ' .. vim.inspect(response))
+      local refs = response.result
+      h.equal(#refs, 2, 'expected declaration and use, got ' .. vim.inspect(refs))
+      h.equal(refs[1].range.start.line, 0)
+      h.equal(refs[1].range.start.character, 7)
+      h.equal(refs[2].range.start.line, 1)
+      h.equal(refs[2].range.start.character, 16)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
