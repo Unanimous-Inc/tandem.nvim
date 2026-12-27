@@ -128,6 +128,23 @@ h.describe('format_buffer', function()
     end)
   end)
 
+  h.it('formats with a formatter path string from setup()', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local formatter = helpers.executable(
+          dir .. '/fmt',
+          '#!/bin/sh\ncat >/dev/null\nprintf "const x: number = 1;\\n"\n'
+        )
+        tandem.config.formatter = formatter
+        local path = helpers.write(dir .. '/sample.tdm', { 'const   x:number=1;' })
+        local buf = helpers.open(path)
+        h.equal(tandem.format_buffer(buf), true)
+        h.equal(helpers.lines(buf), { 'const x: number = 1;' })
+      end)
+    end)
+  end)
+
   h.it('leaves the buffer alone and reports the exit code when the formatter fails', function()
     with_config(function()
       helpers.with_tempdir(function(dir)
