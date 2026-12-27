@@ -77,6 +77,14 @@ h.describe('formatter discovery', function()
       h.equal(tandem.formatter_command(), { '/opt/tandem/bin/tdm-fmt' })
     end)
   end)
+
+  h.it('reports a formatter path string as coming from setup()', function()
+    with_config(function()
+      local tandem = require('tandem')
+      tandem.config.formatter = '/opt/tandem/bin/tdm-fmt'
+      h.equal(tandem.formatter_source(), 'from setup()')
+    end)
+  end)
 end)
 
 h.describe('format_buffer', function()
