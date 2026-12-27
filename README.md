@@ -165,6 +165,23 @@ loaded, whether the queries loaded, how many highlight captures they produced,
 and any diagnostics. `--clean` runs it with no user config, which proves the
 plugin needs nothing else.
 
+## Tests
+
+The plugin has a headless test suite that needs no test framework: each spec
+runs in its own `nvim --headless` with `test/minimal_init.lua`, which puts only
+this plugin and Neovim's runtime on `runtimepath`.
+
+```sh
+./scripts/test.fish            # every spec
+./scripts/test.fish format     # one spec, by substring
+```
+
+The suite builds `parser/tandem.so` first if it is missing and a compiler and
+the tandem-treesitter checkout are next to this one. The formatter and language
+server specs use fake executables, so they do not need the Tandem compiler; the
+one test that runs the real `tdm-fmt` skips itself when `tandem` is not on
+`$PATH`.
+
 ## License
 
 MIT, © ArtificialXDev.
