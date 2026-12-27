@@ -36,7 +36,11 @@ if not test -f "$bin"; or not test -x "$bin"
     exit 2
 end
 
-set -l tmp (mktemp -t tdm-fmt.XXXXXX.tdm)
+set -l tmp (mktemp -t tdm-fmt.XXXXXX.tdm 2>/dev/null)
+if test -z "$tmp"; or not test -f "$tmp"
+    echo "tdm-fmt: cannot create a scratch file" >&2
+    exit 2
+end
 cat >$tmp
 $bin fmt $tmp
 set -l fmt_status $status
