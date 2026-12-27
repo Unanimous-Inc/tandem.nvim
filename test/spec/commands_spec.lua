@@ -83,6 +83,25 @@ h.describe('user commands', function()
       end)
     end)
   end)
+
+  h.it(':TandemInfo reports the compiler and formatter source', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        tandem.config.lsp = false
+        tandem.config.compiler = '/opt/tandem/bin/tandem'
+        tandem.config.formatter = { 'my-fmt', '--flag' }
+        local path = helpers.write(dir .. '/sample.tdm', { 'fn main(): void {}' })
+        helpers.open(path)
+        vim.cmd('messages clear')
+        vim.cmd('TandemInfo')
+        local messages = vim.fn.execute('messages')
+        h.contains(messages, 'compiler=/opt/tandem/bin/tandem')
+        h.contains(messages, 'formatter_source=from setup()')
+        h.contains(messages, 'lsp_command=off')
+      end)
+    end)
+  end)
 end)
 
 h.run()
