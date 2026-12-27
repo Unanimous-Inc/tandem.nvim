@@ -52,8 +52,8 @@ end
 set file $resolved
 
 if test $clean -eq 1
-    nvim --headless --clean --cmd "set runtimepath+=$root" $file -c "source $root/scripts/probe.lua"
+    nvim --headless -n -i NONE --clean --cmd "set runtimepath+=$root" $file -c "source $root/scripts/probe.lua"
 else
-    nvim --headless $file -c "source $root/scripts/probe.lua"
+    nvim --headless -n -i NONE $file -c "source $root/scripts/probe.lua"
 end
 exit $status
