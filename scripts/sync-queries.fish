@@ -12,7 +12,7 @@
 
 set -l here (realpath (dirname (status filename)))
 set -l root (realpath $here/..)
-set -l treesitter (realpath $root/../tandem-treesitter)
+set -l treesitter
 
 for i in (seq (count $argv))
     switch $argv[$i]
@@ -20,8 +20,12 @@ for i in (seq (count $argv))
             set treesitter (realpath $argv[(math $i + 1)])
     end
 end
-if set -q TANDEM_TREESITTER
-    set treesitter (realpath $TANDEM_TREESITTER)
+if test -z "$treesitter"
+    if set -q TANDEM_TREESITTER
+        set treesitter (realpath $TANDEM_TREESITTER)
+    else if test -d $root/../tandem-treesitter
+        set treesitter (realpath $root/../tandem-treesitter)
+    end
 end
 
 if not test -d $treesitter/queries
