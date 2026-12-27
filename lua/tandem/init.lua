@@ -125,9 +125,6 @@ function M.format_buffer(buf, first, last)
     vim.notify('tdm-fmt exited ' .. vim.v.shell_error, vim.log.levels.ERROR)
     return false
   end
-  if output[1] == '' then
-    table.remove(output, 1)
-  end
   local view = vim.fn.winsaveview()
   vim.api.nvim_buf_set_lines(buf, first - 1, last, false, output)
   vim.fn.winrestview(view)

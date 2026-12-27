@@ -178,6 +178,23 @@ h.describe('format_buffer', function()
     end)
   end)
 
+  h.it('keeps a leading blank line from the formatter', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local formatter = helpers.executable(
+          dir .. '/fmt',
+          '#!/bin/sh\ncat >/dev/null\nprintf "\\nfn f(): void {\\n}\\n"\n'
+        )
+        tandem.config.formatter = { formatter }
+        local path = helpers.write(dir .. '/sample.tdm', { 'fn f(): void {}' })
+        local buf = helpers.open(path)
+        h.equal(tandem.format_buffer(buf), true)
+        h.equal(helpers.lines(buf), { '', 'fn f(): void {', '}' })
+      end)
+    end)
+  end)
+
   h.it('formats through the real tdm-fmt and tandem compiler when present', function()
     if vim.fn.executable('tandem') ~= 1 then
       h.skip('no tandem binary on $PATH')
