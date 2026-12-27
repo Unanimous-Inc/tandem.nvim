@@ -51,6 +51,29 @@ h.describe('tandem.statusline', function()
       end)
     end)
   end)
+
+  h.it('reports lsp when a tdm-lsp client is attached', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler, formatter = fake_tools(dir)
+        tandem.config.lsp = false
+        tandem.config.compiler = compiler
+        tandem.config.formatter = { formatter }
+        local path = helpers.write(dir .. '/sample.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        local seen
+        with_compat('lsp_clients', function(filter)
+          seen = filter
+          return { { name = 'tdm-lsp' } }
+        end, function()
+          h.equal(tandem.statusline(buf), 'tdm lsp fmt')
+        end)
+        h.equal(seen.bufnr, buf)
+        h.equal(seen.name, 'tdm-lsp')
+      end)
+    end)
+  end)
 end)
 
 h.run()
