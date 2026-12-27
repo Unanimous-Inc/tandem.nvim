@@ -34,6 +34,22 @@ while test $i -le (count $argv)
     set i (math $i + 1)
 end
 
+# The query files are a copy of tandem-treesitter's. A grammar that moves ahead
+# of the copy breaks highlighting without failing any other check here, so the
+# suite refuses to run while they differ.
+set -l query_grammar
+if set -q TANDEM_TREESITTER
+    set query_grammar $TANDEM_TREESITTER
+else if test -d $root/../tandem-treesitter
+    set query_grammar (realpath $root/../tandem-treesitter)
+end
+if test -n "$query_grammar"; and test -d $query_grammar/queries
+    if not fish $root/scripts/sync-queries.fish --check --treesitter $query_grammar >/dev/null
+        echo "test: the query copies differ from $query_grammar; run scripts/sync-queries.fish" >&2
+        exit 1
+    end
+end
+
 if not test -f $root/parser/tandem.so
     set -l treesitter
     if set -q TANDEM_TREESITTER
