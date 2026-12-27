@@ -23,6 +23,9 @@ while test $i -le (count $argv)
     switch $arg
         case --clean
             set clean 1
+        case '-*'
+            echo "verify: unknown option: $arg" >&2
+            exit 2
         case '*'
             if test -n "$file"
                 echo "verify: unexpected argument: $arg" >&2
