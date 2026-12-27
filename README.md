@@ -168,6 +168,18 @@ when no range is given; `:1,5TandemFormat` formats lines 1 to 5. A range is
 sent to `tdm-fmt` as those lines, so a snippet that does not parse is left
 unchanged. Vim's own text reflow is never used as a fallback.
 
+## Statusline
+
+`require('tandem').statusline()` returns a compact component for the current
+buffer: `tdm`, plus `lsp` when a `tdm-lsp` client is attached, `fmt` when the
+formatter is executable, `!parser` when the tree-sitter parser cannot load, and
+`!compiler` when the Tandem compiler is missing or not executable. It returns
+an empty string outside Tandem buffers, so it can be added globally:
+
+```vim
+set statusline+=%{v:lua.require'tandem'.statusline()}
+```
+
 ## How the two commands are shaped
 
 They exist because `tandem fmt` takes a path and rewrites it in place, and

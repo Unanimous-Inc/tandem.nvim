@@ -254,6 +254,31 @@ function M.info_string(buf)
   return table.concat(parts, ' ')
 end
 
+-- A compact statusline component: `%{v:lua.require'tandem'.statusline()}`.
+-- Empty outside Tandem buffers so it can be added to a global statusline.
+function M.statusline(buf)
+  buf = (buf == nil or buf == 0) and vim.api.nvim_get_current_buf() or buf
+  if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].filetype ~= 'tdm' then
+    return ''
+  end
+  local parts = { 'tdm' }
+  if #compat.lsp_clients({ bufnr = buf, name = 'tdm-lsp' }) > 0 then
+    parts[#parts + 1] = 'lsp'
+  end
+  local formatter = M.formatter_command()
+  if type(formatter) == 'table' and formatter[1] and vim.fn.executable(formatter[1]) == 1 then
+    parts[#parts + 1] = 'fmt'
+  end
+  if not pcall(vim.treesitter.get_parser, buf, 'tandem') then
+    parts[#parts + 1] = '!parser'
+  end
+  local compiler = M.compiler_path()
+  if not compiler or compiler == '' or vim.fn.executable(compiler) ~= 1 then
+    parts[#parts + 1] = '!compiler'
+  end
+  return table.concat(parts, ' ')
+end
+
 -- Conform.nvim reads its formatters from a table; this adds Tandem to it when
 -- conform is installed, so `formatters_by_ft = { tdm = { 'tandem' } }` works
 -- without the user writing a formatter function.
