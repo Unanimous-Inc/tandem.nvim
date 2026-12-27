@@ -2281,6 +2281,28 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('completes an extern function', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'extern fn puts(s: string);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = uri },
+        position = { line = 0, character = 0 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local puts = completion_item(response.result.items, 'puts')
+      h.ok(puts ~= nil, 'expected the extern function in completion items')
+      h.equal(puts.kind, 3)
+      h.contains(puts.detail, 'extern fn puts')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
