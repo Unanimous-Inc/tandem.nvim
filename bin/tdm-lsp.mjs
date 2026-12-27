@@ -27,7 +27,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const DIAGNOSTIC_LINE =
   /^(?<file>.*?):(?<line>\d+):(?<col>\d+): (?:(?<severity>warning): )?(?<message>.*?)(?: \[(?<code>[^\]]+)\])?$/;
@@ -119,6 +119,473 @@ function parseDiagnostics(output, severity, onlyWarnings = false) {
   return diagnostics;
 }
 
+const IDENTIFIER_START = /[A-Za-z_$]/;
+const IDENTIFIER_PART = /[A-Za-z0-9_$]/;
+
+// Splits a Tandem source into identifiers, string literals and single-character
+// punctuation, skipping comments. Hover and definition only need to know where
+// names are, not the full grammar.
+function tokenize(text) {
+  const tokens = [];
+  let i = 0;
+  let line = 0;
+  let character = 0;
+  const n = text.length;
+  const advance = (count) => {
+    for (let k = 0; k < count && i < n; k++) {
+      if (text[i] === '\n') {
+        line++;
+        character = 0;
+      } else {
+        character++;
+      }
+      i++;
+    }
+  };
+  while (i < n) {
+    const ch = text[i];
+    if (ch === '/' && text[i + 1] === '/') {
+      while (i < n && text[i] !== '\n') advance(1);
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '*') {
+      advance(2);
+      while (i < n && !(text[i] === '*' && text[i + 1] === '/')) advance(1);
+      if (i < n) advance(2);
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const quote = ch;
+      const startLine = line;
+      const startCharacter = character;
+      advance(1);
+      let value = '';
+      while (i < n && text[i] !== quote) {
+        if (text[i] === '\\' && i + 1 < n) {
+          value += text[i + 1];
+          advance(2);
+          continue;
+        }
+        value += text[i];
+        advance(1);
+      }
+      if (i < n) advance(1);
+      tokens.push({
+        type: 'string',
+        text: value,
+        line: startLine,
+        character: startCharacter,
+        endLine: line,
+        endCharacter: character,
+      });
+      continue;
+    }
+    if (IDENTIFIER_START.test(ch)) {
+      const startLine = line;
+      const startCharacter = character;
+      let value = '';
+      while (i < n && IDENTIFIER_PART.test(text[i])) {
+        value += text[i];
+        advance(1);
+      }
+      tokens.push({
+        type: 'identifier',
+        text: value,
+        line: startLine,
+        character: startCharacter,
+        endLine: line,
+        endCharacter: character,
+      });
+      continue;
+    }
+    if (!/\s/.test(ch)) {
+      tokens.push({
+        type: 'punct',
+        text: ch,
+        line,
+        character,
+        endLine: line,
+        endCharacter: character + 1,
+      });
+    }
+    advance(1);
+  }
+  return tokens;
+}
+
+function lineStarts(text) {
+  const starts = [0];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '\n') starts.push(i + 1);
+  }
+  return starts;
+}
+
+function offsetAt(starts, line, character) {
+  const start = starts[Math.min(line, starts.length - 1)] ?? 0;
+  return start + character;
+}
+
+function lineEndOffset(text, starts, line) {
+  const next = starts[line + 1];
+  return next === undefined ? text.length : next - 1;
+}
+
+function sliceBetween(text, starts, from, to) {
+  return text.slice(
+    offsetAt(starts, from.line, from.character),
+    offsetAt(starts, to.line, to.character)
+  );
+}
+
+// The declaration text from the keyword to the first stop token at depth 0:
+// `fn area(r: number): number` for a function, `class Vec` for a class.
+function declarationText(text, starts, tokens, startIndex, stops) {
+  const start = tokens[startIndex];
+  let depth = 0;
+  for (let j = startIndex; j < tokens.length; j++) {
+    const t = tokens[j];
+    if (j > startIndex && depth === 0 && t.type === 'punct' && stops.includes(t.text)) {
+      return sliceBetween(text, starts, start, t).trim();
+    }
+    if (t.type === 'punct') {
+      if (t.text === '(' || t.text === '[' || t.text === '{') depth++;
+      else if (t.text === ')' || t.text === ']' || t.text === '}') depth = Math.max(0, depth - 1);
+    }
+    if (j > startIndex && t.line > start.line + 20) break;
+  }
+  return sliceBetween(text, starts, start, tokens[tokens.length - 1]).trim();
+}
+
+// The `{ ... }` body of a function declaration, as token indices.
+function functionRange(tokens, nameIndex) {
+  let depth = 0;
+  let open = -1;
+  for (let j = nameIndex + 1; j < tokens.length; j++) {
+    const t = tokens[j];
+    if (t.type !== 'punct') continue;
+    if (t.text === '(' || t.text === '[') depth++;
+    else if (t.text === ')' || t.text === ']') depth = Math.max(0, depth - 1);
+    else if (t.text === '{' && depth === 0) {
+      open = j;
+      break;
+    }
+  }
+  if (open === -1) return null;
+  let braces = 0;
+  for (let k = open; k < tokens.length; k++) {
+    const t = tokens[k];
+    if (t.type !== 'punct') continue;
+    if (t.text === '{') braces++;
+    else if (t.text === '}') {
+      braces--;
+      if (braces === 0) return { start: open, end: k };
+    }
+  }
+  return null;
+}
+
+function isParameterName(tokens, index, end) {
+  const next = tokens[index + 1];
+  if (!next || next.type !== 'punct') return false;
+  if (next.text === ':') return true;
+  const after = tokens[index + 2];
+  return next.text === '?' && after !== undefined && after.type === 'punct' && after.text === ':';
+}
+
+// `name: type` pairs in a function's parameter list.
+function collectParameters(text, starts, tokens, nameIndex, bodyEnd) {
+  let j = nameIndex + 1;
+  if (tokens[j] && tokens[j].type === 'punct' && tokens[j].text === '<') {
+    let depth = 0;
+    for (; j < bodyEnd; j++) {
+      if (tokens[j].type !== 'punct') continue;
+      if (tokens[j].text === '<') depth++;
+      else if (tokens[j].text === '>') {
+        depth--;
+        if (depth === 0) {
+          j++;
+          break;
+        }
+      }
+    }
+  }
+  if (!tokens[j] || tokens[j].type !== 'punct' || tokens[j].text !== '(') return [];
+  const open = j;
+  let depth = 0;
+  let end = open;
+  for (; end < bodyEnd; end++) {
+    const t = tokens[end];
+    if (t.type !== 'punct') continue;
+    if (t.text === '(') depth++;
+    else if (t.text === ')') {
+      depth--;
+      if (depth === 0) break;
+    }
+  }
+  const parameters = [];
+  let k = open + 1;
+  while (k < end) {
+    if (tokens[k].type === 'identifier' && isParameterName(tokens, k, end)) {
+      const nameToken = tokens[k];
+      let typeStart = k + 1;
+      while (
+        typeStart < end &&
+        tokens[typeStart].type === 'punct' &&
+        (tokens[typeStart].text === '?' || tokens[typeStart].text === ':')
+      ) {
+        typeStart++;
+      }
+      let m = typeStart;
+      let d = 0;
+      for (; m < end; m++) {
+        const t = tokens[m];
+        if (t.type !== 'punct') continue;
+        if (t.text === '(' || t.text === '[' || t.text === '{' || t.text === '<') d++;
+        else if (t.text === ')' || t.text === ']' || t.text === '}' || t.text === '>') d = Math.max(0, d - 1);
+        if (d === 0 && t.text === ',') break;
+      }
+      const last = tokens[Math.max(typeStart, m - 1)];
+      parameters.push({
+        name: nameToken.text,
+        token: nameToken,
+        signature: sliceBetween(text, starts, nameToken, {
+          line: last.endLine,
+          character: last.endCharacter,
+        }).trim(),
+      });
+      k = m + 1;
+      continue;
+    }
+    k++;
+  }
+  return parameters;
+}
+
+// The bindings an `import` statement introduces: named, namespace and default.
+function collectImport(tokens, i, imports) {
+  const first = tokens[i + 1];
+  if (!first) return;
+  let source = null;
+  let end = i + 1;
+  for (; end < tokens.length; end++) {
+    const t = tokens[end];
+    if (t.type === 'string') source = t.text;
+    if (t.type === 'punct' && t.text === ';') break;
+    if (t.line > tokens[i].line + 5) break;
+  }
+  if (!source) return;
+  if (first.type === 'punct' && first.text === '{') {
+    let k = i + 2;
+    while (k < end && !(tokens[k].type === 'punct' && tokens[k].text === '}')) {
+      if (tokens[k].type === 'identifier') {
+        const importedName = tokens[k].text;
+        let local = importedName;
+        let localToken = tokens[k];
+        if (
+          tokens[k + 1] &&
+          tokens[k + 1].type === 'identifier' &&
+          tokens[k + 1].text === 'as' &&
+          tokens[k + 2] &&
+          tokens[k + 2].type === 'identifier'
+        ) {
+          local = tokens[k + 2].text;
+          localToken = tokens[k + 2];
+          k += 2;
+        }
+        imports.set(local, { importedName, source, token: localToken, kind: 'named' });
+      }
+      k++;
+    }
+    return;
+  }
+  if (first.type === 'punct' && first.text === '*') {
+    if (
+      tokens[i + 2] &&
+      tokens[i + 2].type === 'identifier' &&
+      tokens[i + 2].text === 'as' &&
+      tokens[i + 3] &&
+      tokens[i + 3].type === 'identifier'
+    ) {
+      imports.set(tokens[i + 3].text, {
+        importedName: '*',
+        source,
+        token: tokens[i + 3],
+        kind: 'namespace',
+      });
+    }
+    return;
+  }
+  if (first.type === 'identifier') {
+    imports.set(first.text, { importedName: 'default', source, token: first, kind: 'default' });
+  }
+}
+
+function analyzeDocument(text) {
+  const tokens = tokenize(text);
+  const starts = lineStarts(text);
+  const functions = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token.type !== 'identifier' || token.text !== 'fn') continue;
+    let nameIndex = i + 1;
+    if (tokens[nameIndex] && tokens[nameIndex].type === 'punct' && tokens[nameIndex].text === '*') nameIndex++;
+    const nameToken = tokens[nameIndex];
+    if (!nameToken || nameToken.type !== 'identifier') continue;
+    const body = functionRange(tokens, nameIndex);
+    if (!body) continue;
+    functions.push({
+      start: i,
+      end: body.end,
+      startLine: token.line,
+      endLine: tokens[body.end].line,
+      nameIndex,
+    });
+  }
+  const scopeFor = (index) => {
+    let best = null;
+    for (const fn of functions) {
+      if (index >= fn.start && index <= fn.end && (!best || fn.start >= best.start)) best = fn;
+    }
+    return best ? { start: best.start, end: best.end } : null;
+  };
+  const declarations = [];
+  const imports = new Map();
+  const add = (name, kind, token, signature, scope = null) => {
+    declarations.push({ name, kind, token, signature, scope });
+  };
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token.type !== 'identifier') continue;
+    const next = tokens[i + 1];
+    if (!next) continue;
+    if (token.text === 'fn') {
+      let nameIndex = i + 1;
+      if (tokens[nameIndex] && tokens[nameIndex].type === 'punct' && tokens[nameIndex].text === '*') nameIndex++;
+      const nameToken = tokens[nameIndex];
+      if (!nameToken || nameToken.type !== 'identifier') continue;
+      const signature = declarationText(text, starts, tokens, i, ['{', ';']);
+      add(nameToken.text, 'function', nameToken, signature);
+      const fn = functions.find((f) => f.start === i);
+      if (fn) {
+        const scope = { start: fn.start, end: fn.end };
+        for (const param of collectParameters(text, starts, tokens, nameIndex, fn.end)) {
+          add(param.name, 'parameter', param.token, param.signature, scope);
+        }
+      }
+      continue;
+    }
+    if (token.text === 'class' || token.text === 'interface' || token.text === 'enum') {
+      if (next.type !== 'identifier') continue;
+      add(next.text, token.text, next, declarationText(text, starts, tokens, i, ['{']));
+      continue;
+    }
+    if (token.text === 'type') {
+      if (next.type !== 'identifier') continue;
+      add(next.text, 'type', next, declarationText(text, starts, tokens, i, [';']));
+      continue;
+    }
+    if (token.text === 'let' || token.text === 'const') {
+      if (next.type !== 'identifier') continue;
+      const signature = text
+        .slice(offsetAt(starts, token.line, token.character), lineEndOffset(text, starts, token.line))
+        .trim();
+      add(next.text, token.text, next, signature, scopeFor(i));
+      continue;
+    }
+    if (token.text === 'extern') {
+      let j = i + 1;
+      while (
+        j < tokens.length &&
+        !(tokens[j].type === 'identifier' && tokens[j].text === 'fn') &&
+        tokens[j].line <= token.line + 1
+      ) {
+        j++;
+      }
+      const fnToken = tokens[j];
+      const nameToken = tokens[j + 1];
+      if (fnToken && fnToken.text === 'fn' && nameToken && nameToken.type === 'identifier') {
+        add(nameToken.text, 'extern', nameToken, declarationText(text, starts, tokens, i, [';']));
+      }
+      continue;
+    }
+    if (token.text === 'import') {
+      collectImport(tokens, i, imports);
+    }
+  }
+  return { tokens, starts, declarations, imports, functions };
+}
+
+function tokenAtPosition(tokens, position) {
+  for (const token of tokens) {
+    if (token.line > position.line) break;
+    if (token.line === position.line && position.character >= token.character && position.character < token.endCharacter) {
+      return token;
+    }
+  }
+  return null;
+}
+
+function enclosingFunctions(functions, index) {
+  return functions
+    .filter((fn) => index >= fn.start && index <= fn.end)
+    .sort((a, b) => b.start - a.start);
+}
+
+function findDeclaration(analysis, token) {
+  const { declarations, functions, tokens } = analysis;
+  const index = tokens.indexOf(token);
+  for (const fn of enclosingFunctions(functions, index)) {
+    const scoped = declarations.find(
+      (d) => d.name === token.text && d.scope && d.scope.start === fn.start && d.scope.end === fn.end
+    );
+    if (scoped) return scoped;
+  }
+  return declarations.find((d) => d.name === token.text && d.scope === null) || null;
+}
+
+function findDefaultExport(analysis) {
+  const { tokens, declarations } = analysis;
+  for (let i = 0; i < tokens.length - 1; i++) {
+    if (
+      tokens[i].type === 'identifier' &&
+      tokens[i].text === 'export' &&
+      tokens[i + 1].type === 'identifier' &&
+      tokens[i + 1].text === 'default'
+    ) {
+      let j = i + 2;
+      if (tokens[j] && tokens[j].type === 'identifier' && tokens[j].text === 'async') j++;
+      if (
+        tokens[j] &&
+        tokens[j].type === 'identifier' &&
+        (tokens[j].text === 'fn' || tokens[j].text === 'class' || tokens[j].text === 'interface')
+      ) {
+        let k = j + 1;
+        if (tokens[k] && tokens[k].type === 'punct' && tokens[k].text === '*') k++;
+        const nameToken = tokens[k];
+        if (nameToken && nameToken.type === 'identifier') {
+          const found = declarations.find((d) => d.kind !== 'parameter' && d.token === nameToken);
+          if (found) return found;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function resolveImport(fromFile, source) {
+  if (typeof source !== 'string' || !source.startsWith('.')) return null;
+  const base = path.resolve(path.dirname(fromFile), source);
+  for (const candidate of [base, base + '.tdm', path.join(base, 'index.tdm')]) {
+    try {
+      if (fs.statSync(candidate).isFile()) return candidate;
+    } catch {
+      /* keep looking */
+    }
+  }
+  return null;
+}
+
 class Server {
   constructor() {
     this.documents = new Map(); // uri -> { text, version }
@@ -189,6 +656,8 @@ class Server {
               textDocumentSync: { openClose: true, change: 1, save: { includeText: false } },
               documentFormattingProvider: true,
               codeActionProvider: { codeActionKinds: ['quickfix'] },
+              hoverProvider: true,
+              definitionProvider: true,
             },
           },
         });
@@ -235,6 +704,14 @@ class Server {
       }
       case 'textDocument/codeAction': {
         this.send({ id, result: this.codeActions(params) });
+        return;
+      }
+      case 'textDocument/hover': {
+        this.send({ id, result: this.hover(params) });
+        return;
+      }
+      case 'textDocument/definition': {
+        this.send({ id, result: this.definition(params) });
         return;
       }
       default:
@@ -342,16 +819,95 @@ class Server {
     return null;
   }
 
-  documentLines(uri) {
+  documentText(uri) {
     const document = this.documents.get(uri);
-    if (document && typeof document.text === 'string') return document.text.split('\n');
+    if (document && typeof document.text === 'string') return document.text;
     const file = filePath(uri);
     if (!file) return null;
     try {
-      return fs.readFileSync(file, 'utf8').split('\n');
+      return fs.readFileSync(file, 'utf8');
     } catch {
       return null;
     }
+  }
+
+  documentLines(uri) {
+    const text = this.documentText(uri);
+    return text === null ? null : text.split('\n');
+  }
+
+  // The declaration of the identifier under the cursor: a parameter or local
+  // of the enclosing function, a file-level declaration, or the declaration
+  // an import names in the imported file.
+  resolveSymbol(uri, analysis, token) {
+    const local = findDeclaration(analysis, token);
+    if (local) return { ...local, uri };
+    const imported = analysis.imports.get(token.text);
+    if (!imported || imported.kind === 'namespace') return null;
+    const file = filePath(uri);
+    if (!file) return null;
+    const target = resolveImport(file, imported.source);
+    if (!target) return null;
+    let targetText;
+    try {
+      targetText = fs.readFileSync(target, 'utf8');
+    } catch {
+      return null;
+    }
+    const targetAnalysis = analyzeDocument(targetText);
+    const declaration =
+      imported.kind === 'default'
+        ? findDefaultExport(targetAnalysis)
+        : targetAnalysis.declarations.find(
+            (d) => d.kind !== 'parameter' && d.name === imported.importedName
+          );
+    if (!declaration) return null;
+    return { ...declaration, uri: pathToFileURL(target).href, source: imported.source };
+  }
+
+  hover(params) {
+    const uri = params && params.textDocument ? params.textDocument.uri : null;
+    const position = params && params.position ? params.position : null;
+    if (!uri || !position) return null;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const token = tokenAtPosition(analysis.tokens, position);
+    if (!token) return null;
+    const found = this.resolveSymbol(uri, analysis, token);
+    if (!found) return null;
+    const value =
+      '```tandem\n' +
+      found.signature +
+      '\n```' +
+      (found.source ? `\n\nfrom \`${found.source}\`` : '');
+    return {
+      contents: { kind: 'markdown', value },
+      range: {
+        start: { line: token.line, character: token.character },
+        end: { line: token.endLine, character: token.endCharacter },
+      },
+    };
+  }
+
+  definition(params) {
+    const uri = params && params.textDocument ? params.textDocument.uri : null;
+    const position = params && params.position ? params.position : null;
+    if (!uri || !position) return null;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const token = tokenAtPosition(analysis.tokens, position);
+    if (!token) return null;
+    const found = this.resolveSymbol(uri, analysis, token);
+    if (!found) return null;
+    return {
+      uri: found.uri,
+      range: {
+        start: { line: found.token.line, character: found.token.character },
+        end: { line: found.token.endLine, character: found.token.endCharacter },
+      },
+    };
   }
 
   format(uri) {
