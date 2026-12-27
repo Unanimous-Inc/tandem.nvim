@@ -134,6 +134,10 @@ function M.format_buffer(buf, first, last)
     vim.notify('tdm-fmt exited ' .. vim.v.shell_error, vim.log.levels.ERROR)
     return false
   end
+  if #output == 0 and not (#lines == 1 and lines[1] == '') then
+    vim.notify('tandem: formatter produced no output', vim.log.levels.ERROR)
+    return false
+  end
   if vim.deep_equal(output, lines) then
     return true
   end
