@@ -1195,6 +1195,33 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('answers signature help for an imported function', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number, scale: number): number { return r * scale; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area } from "./lib/geometry.tdm";',
+        'println(area(2, 3));',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/signatureHelp', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 1, character = 16 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'signatureHelp request failed: ' .. vim.inspect(response))
+      local help = response.result
+      h.ok(help ~= nil, 'signature help returned nil for the imported function')
+      h.equal(help.signatures[1].label, 'fn area(r: number, scale: number): number')
+      h.equal(help.signatures[1].parameters[1].label, 'r: number')
+      h.equal(help.signatures[1].parameters[2].label, 'scale: number')
+      h.equal(help.activeParameter, 1)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
