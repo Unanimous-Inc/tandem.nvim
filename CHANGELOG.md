@@ -15,7 +15,8 @@
   References cover the current file and, for an import, the imported file, with
   `includeDeclaration` respected. Document symbols list top-level declarations
   with their kinds and ranges, with function parameters as children. An
-  `extern fn` no longer produces a duplicate declaration.
+  `extern fn` no longer produces a duplicate declaration. `scripts/verify.fish`
+  now prints the capabilities `tdm-lsp` advertises.
 - `tdm-lsp` advertises `codeActionProvider` and answers
   `textDocument/codeAction` with quick fixes: an `unused-binding` warning
   renames the binding to `_name` (the lint skips names that start with an
