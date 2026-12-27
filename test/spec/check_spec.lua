@@ -143,6 +143,30 @@ h.describe('tandem check and lint', function()
     h.equal(vim.fn.exists(':TandemCheck'), 2)
     h.equal(vim.fn.exists(':TandemLint'), 2)
   end)
+
+  h.it(':TandemCheck runs the current file and opens the quickfix list', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler = fake_compiler(
+          dir,
+          '#!/bin/sh\nprintf "app.tdm:2:3: Type error: nope\\n" >&2\nexit 1\n'
+        )
+        tandem.config.compiler = compiler
+        local path = helpers.write(dir .. '/app.tdm', { 'fn main(): void {}' })
+        helpers.open(path)
+        vim.fn.setqflist({}, 'r')
+        vim.cmd('TandemCheck')
+        local ready = helpers.wait_for(function()
+          return vim.fn.getqflist({ title = 1 }).title == 'TandemCheck' and #vim.fn.getqflist() >= 1
+        end, 5000)
+        h.ok(ready, 'expected quickfix output, got ' .. vim.inspect(vim.fn.getqflist()))
+        h.equal(vim.fn.getqflist({ title = 1 }).title, 'TandemCheck')
+        h.ok(vim.fn.getqflist({ winid = 1 }).winid ~= 0, 'expected the quickfix window to open')
+        close_quickfix()
+      end)
+    end)
+  end)
 end)
 
 h.run()
