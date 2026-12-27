@@ -2228,6 +2228,33 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('prefers a scoped declaration when names collide', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn f(value: number): number { return value; }',
+        'const value = 2;',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = uri },
+        position = { line = 0, character = 20 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local matches = {}
+      for _, item in ipairs(response.result.items) do
+        if item.label == 'value' then
+          matches[#matches + 1] = item
+        end
+      end
+      h.equal(#matches, 1, 'expected one value item, got ' .. vim.inspect(matches))
+      h.equal(matches[1].kind, 6)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
