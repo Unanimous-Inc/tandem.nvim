@@ -1164,6 +1164,37 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('answers signature help for the innermost nested call', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn inner(x: number, y: number): number { return x + y; }',
+        'fn outer(a: number, b: number): number { return a + b; }',
+        'const value = outer(inner(1, 2), 3);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local function signature(line, character)
+        local response = client:request_sync('textDocument/signatureHelp', {
+          textDocument = { uri = uri },
+          position = { line = line, character = character },
+        }, TIMEOUT, buf)
+        h.ok(response ~= nil and response.err == nil, 'signatureHelp request failed: ' .. vim.inspect(response))
+        return response.result
+      end
+      local inner = signature(2, 29)
+      h.ok(inner ~= nil, 'signature help returned nil for the inner call')
+      h.equal(inner.signatures[1].label, 'fn inner(x: number, y: number): number')
+      h.equal(inner.activeParameter, 1)
+      local outer = signature(2, 33)
+      h.ok(outer ~= nil, 'signature help returned nil for the outer call')
+      h.equal(outer.signatures[1].label, 'fn outer(a: number, b: number): number')
+      h.equal(outer.activeParameter, 1)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
