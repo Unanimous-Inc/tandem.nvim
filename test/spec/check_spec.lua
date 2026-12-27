@@ -19,6 +19,15 @@ local function close_quickfix()
   pcall(vim.cmd, 'cclose')
 end
 
+local function quickfix_has(text)
+  for _, item in ipairs(vim.fn.getqflist()) do
+    if item.text == text then
+      return true
+    end
+  end
+  return false
+end
+
 h.describe('tandem check and lint', function()
   h.it('builds a tandem check command for the current file and its arguments', function()
     with_config(function()
@@ -158,7 +167,7 @@ h.describe('tandem check and lint', function()
         vim.fn.setqflist({}, 'r')
         vim.cmd('TandemCheck')
         local ready = helpers.wait_for(function()
-          return vim.fn.getqflist({ title = 1 }).title == 'TandemCheck' and #vim.fn.getqflist() >= 1
+          return vim.fn.getqflist({ title = 1 }).title == 'TandemCheck' and quickfix_has('Type error: nope')
         end, 5000)
         h.ok(ready, 'expected quickfix output, got ' .. vim.inspect(vim.fn.getqflist()))
         h.equal(vim.fn.getqflist({ title = 1 }).title, 'TandemCheck')
@@ -182,7 +191,8 @@ h.describe('tandem check and lint', function()
         vim.fn.setqflist({}, 'r')
         vim.cmd('TandemLint')
         local ready = helpers.wait_for(function()
-          return vim.fn.getqflist({ title = 1 }).title == 'TandemLint' and #vim.fn.getqflist() >= 1
+          return vim.fn.getqflist({ title = 1 }).title == 'TandemLint'
+            and quickfix_has('unused binding [unused-binding]')
         end, 5000)
         h.ok(ready, 'expected quickfix output, got ' .. vim.inspect(vim.fn.getqflist()))
         h.equal(vim.fn.getqflist({ title = 1 }).title, 'TandemLint')
@@ -203,7 +213,8 @@ h.describe('tandem check and lint', function()
         vim.fn.setqflist({}, 'r')
         vim.cmd('TandemLint --deny')
         local ready = helpers.wait_for(function()
-          return vim.fn.getqflist({ title = 1 }).title == 'TandemLint' and #vim.fn.getqflist() >= 1
+          return vim.fn.getqflist({ title = 1 }).title == 'TandemLint'
+            and quickfix_has('args=lint --deny ' .. path)
         end, 5000)
         h.ok(ready, 'expected quickfix output, got ' .. vim.inspect(vim.fn.getqflist()))
         h.equal(vim.fn.getqflist()[1].text, 'args=lint --deny ' .. path)
