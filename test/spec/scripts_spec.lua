@@ -66,6 +66,22 @@ h.describe('scripts/test.fish', function()
       h.contains(result.stderr, "no spec matches 'no-such-spec'")
     end)
   end)
+
+  h.it('reports a parser build failure', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local grammar = dir .. '/grammar'
+      vim.fn.mkdir(grammar .. '/src', 'p')
+      helpers.write(grammar .. '/src/parser.c', 'int tandem_dummy(void) { return 0; }\n')
+      local bin = fake_tool_bin(dir, 'gcc', '#!/bin/sh\nexit 1\n')
+      local result = vim.system({ vim.fn.exepath('fish'), copy .. '/scripts/test.fish', 'no-such-spec' }, {
+        env = { PATH = bin, TANDEM_TREESITTER = grammar },
+        text = true,
+      }):wait()
+      h.equal(result.code, 2)
+      h.contains(result.stderr, 'parser build failed')
+    end)
+  end)
 end)
 
 h.run()
