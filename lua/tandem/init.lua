@@ -26,10 +26,10 @@ M.config = {
   format_on_save = false,
   -- Start tdm-lsp when a Tandem file is opened.
   lsp = true,
-  -- Formatter command, as a list. Default: tdm-fmt on $PATH, else this plugin's
-  -- own copy.
+  -- Formatter command, as a list or a path string. Default: tdm-fmt on $PATH,
+  -- else this plugin's own copy.
   formatter = nil,
-  -- Language server command, as a list.
+  -- Language server command, as a list or a path string.
   lsp_command = nil,
   -- The tandem compiler itself, if it is somewhere unusual.
   compiler = nil,
