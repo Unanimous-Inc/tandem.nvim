@@ -286,6 +286,13 @@ class Server {
     const unused = UNUSED_BINDING.exec(message);
     if (unused) {
       const name = unused[1];
+      // The compiler reports a let/const binding at the declaration keyword,
+      // not at the name, so find the name on the line from there.
+      const lines = this.documentLines(uri);
+      const line = lines && typeof lines[start.line] === 'string' ? lines[start.line] : null;
+      if (!line) return null;
+      const character = line.indexOf(name, start.character);
+      if (character === -1) return null;
       return {
         title: `Rename '${name}' to '_${name}'`,
         kind: 'quickfix',
@@ -295,8 +302,8 @@ class Server {
             [uri]: [
               {
                 range: {
-                  start: { line: start.line, character: start.character },
-                  end: { line: start.line, character: start.character + name.length },
+                  start: { line: start.line, character },
+                  end: { line: start.line, character: character + name.length },
                 },
                 newText: `_${name}`,
               },
