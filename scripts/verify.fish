@@ -21,6 +21,9 @@ set -l i 1
 while test $i -le (count $argv)
     set -l arg $argv[$i]
     switch $arg
+        case -h --help
+            echo "usage: scripts/verify.fish <file.tdm> [--clean]"
+            exit 0
         case --clean
             set clean 1
         case '-*'
