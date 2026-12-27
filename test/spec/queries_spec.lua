@@ -17,6 +17,34 @@ local SAMPLE = {
   '}',
 }
 
+local function captures(lines, query_name)
+  local found = {}
+  helpers.with_tempdir(function(dir)
+    local path = helpers.write(dir .. '/sample.tdm', lines)
+    local buf = helpers.open(path)
+    local parser = vim.treesitter.get_parser(buf, 'tandem')
+    local root = parser:parse()[1]:root()
+    h.ok(not root:has_error(), 'sample should parse without errors')
+    local query = assert(vim.treesitter.query.get('tandem', query_name))
+    for id, node in query:iter_captures(root, buf, 0, -1) do
+      local name = query.captures[id]
+      local text = vim.treesitter.get_node_text(node, buf)
+      found[name] = found[name] or {}
+      table.insert(found[name], text)
+    end
+  end)
+  return found
+end
+
+local function has(list, value)
+  for _, item in ipairs(list or {}) do
+    if item == value then
+      return true
+    end
+  end
+  return false
+end
+
 h.describe('tree-sitter parser and queries', function()
   h.it('loads the tandem parser', function()
     local ok, err = pcall(vim.treesitter.language.add, 'tandem')
