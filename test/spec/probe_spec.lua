@@ -36,6 +36,31 @@ h.describe('scripts/probe.lua', function()
       h.contains(result.stdout, 'lsp command:   ')
     end)
   end)
+
+  h.it('reports the language server capabilities', function()
+    helpers.with_tempdir(function(dir)
+      local path = helpers.write(dir .. '/sample.tdm', { 'fn main(): void {}' })
+      local bin = dir .. '/bin'
+      vim.fn.mkdir(bin, 'p')
+      local linked = vim.system({ 'ln', '-sf', root .. '/bin/tdm-lsp.mjs', bin .. '/tdm-lsp' }, { text = true }):wait()
+      h.equal(linked.code, 0, 'could not link tdm-lsp: ' .. tostring(linked.stderr))
+      local output = vim.fn.system({
+        'env',
+        'PATH=' .. bin .. ':' .. vim.env.PATH,
+        'fish',
+        '--no-config',
+        root .. '/scripts/verify.fish',
+        path,
+        '--clean',
+      })
+      h.equal(vim.v.shell_error, 0, 'verify.fish failed: ' .. tostring(output))
+      h.contains(output, 'lsp caps:      ')
+      h.contains(output, 'hoverProvider')
+      h.contains(output, 'definitionProvider')
+      h.contains(output, 'referencesProvider')
+      h.contains(output, 'documentSymbolProvider')
+    end)
+  end)
 end)
 
 h.run()

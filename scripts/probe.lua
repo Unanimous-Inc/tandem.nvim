@@ -136,8 +136,29 @@ end) or {}
 if #clients == 0 then
   line('lsp:           offline')
 else
+  pcall(vim.wait, 2000, function()
+    local client = clients[1]
+    return client ~= nil
+      and client.server_capabilities ~= nil
+      and client.server_capabilities.hoverProvider ~= nil
+  end, 50)
   for _, client in ipairs(clients) do
     line('lsp:           %s (id %d)', client.name, client.id)
+    local capabilities = client.server_capabilities or {}
+    local names = {}
+    for _, key in ipairs({
+      'hoverProvider',
+      'definitionProvider',
+      'referencesProvider',
+      'documentSymbolProvider',
+      'codeActionProvider',
+      'documentFormattingProvider',
+    }) do
+      if capabilities[key] then
+        names[#names + 1] = key
+      end
+    end
+    line('lsp caps:      %s', #names > 0 and table.concat(names, ' ') or 'none')
   end
   pcall(vim.wait, 2000, function()
     return #vim.diagnostic.get(buf) > 0

@@ -677,6 +677,443 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('advertises hover and definition and answers hover from declarations', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number {',
+        '  const total = a + b;',
+        '  return total;',
+        '}',
+        'const value = add(1, 2);',
+        'println(missing);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local advertised = helpers.wait_for(function()
+        return client.server_capabilities.hoverProvider ~= nil
+          and client.server_capabilities.definitionProvider ~= nil
+      end, TIMEOUT)
+      h.ok(advertised, 'tdm-lsp did not advertise hoverProvider and definitionProvider')
+      local uri = vim.uri_from_bufnr(buf)
+      local function hover(line, character)
+        local response = client:request_sync('textDocument/hover', {
+          textDocument = { uri = uri },
+          position = { line = line, character = character },
+        }, TIMEOUT, buf)
+        h.ok(response ~= nil and response.err == nil, 'hover request failed: ' .. vim.inspect(response))
+        return response.result
+      end
+      local call = hover(4, 15)
+      h.ok(call ~= nil, 'hover on the call returned nil')
+      h.contains(call.contents.value, 'fn add(a: number, b: number): number')
+      h.equal(call.range.start.line, 4)
+      h.equal(call.range.start.character, 14)
+      h.equal(call.range['end'].character, 17)
+      local parameter = hover(1, 16)
+      h.ok(parameter ~= nil, 'hover on the parameter returned nil')
+      h.contains(parameter.contents.value, 'a: number')
+      local local_binding = hover(2, 10)
+      h.ok(local_binding ~= nil, 'hover on the local returned nil')
+      h.contains(local_binding.contents.value, 'const total = a + b;')
+      h.equal(hover(5, 9), nil, 'hover on an unknown name should be nil')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('answers definition from declarations', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number {',
+        '  const total = a + b;',
+        '  return total;',
+        '}',
+        'const value = add(1, 2);',
+        'println(missing);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local function definition(line, character)
+        local response = client:request_sync('textDocument/definition', {
+          textDocument = { uri = uri },
+          position = { line = line, character = character },
+        }, TIMEOUT, buf)
+        h.ok(response ~= nil and response.err == nil, 'definition request failed: ' .. vim.inspect(response))
+        return response.result
+      end
+      local call = definition(4, 15)
+      h.ok(call ~= nil, 'definition on the call returned nil')
+      h.equal(call.uri, uri)
+      h.equal(call.range.start.line, 0)
+      h.equal(call.range.start.character, 3)
+      h.equal(call.range['end'].character, 6)
+      local parameter = definition(1, 16)
+      h.ok(parameter ~= nil, 'definition on the parameter returned nil')
+      h.equal(parameter.range.start.line, 0)
+      h.equal(parameter.range.start.character, 7)
+      h.equal(definition(5, 9), nil, 'definition on an unknown name should be nil')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('resolves hover and definition across an import', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export const PI: number = 3.14159;',
+        'export fn area(r: number): number { return PI * r * r; }',
+        'export default fn version(): string { return "1.0"; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import version from "./lib/geometry.tdm";',
+        'import { area, PI } from "./lib/geometry.tdm";',
+        'println(area(2) + PI);',
+        'println(version());',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local imported_uri = vim.uri_from_fname(dir .. '/lib/geometry.tdm')
+      local function hover(line, character)
+        local response = client:request_sync('textDocument/hover', {
+          textDocument = { uri = uri },
+          position = { line = line, character = character },
+        }, TIMEOUT, buf)
+        h.ok(response ~= nil and response.err == nil, 'hover request failed: ' .. vim.inspect(response))
+        return response.result
+      end
+      local function definition(line, character)
+        local response = client:request_sync('textDocument/definition', {
+          textDocument = { uri = uri },
+          position = { line = line, character = character },
+        }, TIMEOUT, buf)
+        h.ok(response ~= nil and response.err == nil, 'definition request failed: ' .. vim.inspect(response))
+        return response.result
+      end
+      local area_hover = hover(2, 9)
+      h.ok(area_hover ~= nil, 'hover on the imported function returned nil')
+      h.contains(area_hover.contents.value, 'fn area(r: number): number')
+      h.contains(area_hover.contents.value, 'from `./lib/geometry.tdm`')
+      local pi_hover = hover(2, 18)
+      h.ok(pi_hover ~= nil, 'hover on the imported constant returned nil')
+      h.contains(pi_hover.contents.value, 'const PI: number = 3.14159;')
+      local version_hover = hover(3, 9)
+      h.ok(version_hover ~= nil, 'hover on the default import returned nil')
+      h.contains(version_hover.contents.value, 'fn version(): string')
+      local area_definition = definition(2, 9)
+      h.ok(area_definition ~= nil, 'definition on the imported function returned nil')
+      h.equal(area_definition.uri, imported_uri)
+      h.equal(area_definition.range.start.line, 1)
+      h.equal(area_definition.range.start.character, 10)
+      local version_definition = definition(3, 9)
+      h.ok(version_definition ~= nil, 'definition on the default import returned nil')
+      h.equal(version_definition.uri, imported_uri)
+      h.equal(version_definition.range.start.line, 2)
+      h.equal(version_definition.range.start.character, 18)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('advertises references and document symbols', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', SAMPLE)
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local advertised = helpers.wait_for(function()
+        return client.server_capabilities.referencesProvider ~= nil
+          and client.server_capabilities.documentSymbolProvider ~= nil
+      end, TIMEOUT)
+      h.ok(advertised, 'tdm-lsp did not advertise referencesProvider and documentSymbolProvider')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('answers references for a local binding', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number {',
+        '  const total = a + b;',
+        '  return total;',
+        '}',
+        'const value = add(1, 2);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local function references(line, character, include)
+        local response = client:request_sync('textDocument/references', {
+          textDocument = { uri = uri },
+          position = { line = line, character = character },
+          context = { includeDeclaration = include },
+        }, TIMEOUT, buf)
+        h.ok(response ~= nil and response.err == nil, 'references request failed: ' .. vim.inspect(response))
+        return response.result
+      end
+      local with_decl = references(2, 9, true)
+      h.equal(#with_decl, 2, 'expected declaration and use, got ' .. vim.inspect(with_decl))
+      h.equal(with_decl[1].uri, uri)
+      h.equal(with_decl[1].range.start.line, 1)
+      h.equal(with_decl[1].range.start.character, 8)
+      h.equal(with_decl[2].range.start.line, 2)
+      h.equal(with_decl[2].range.start.character, 9)
+      local uses = references(2, 9, false)
+      h.equal(#uses, 1, 'expected only the use, got ' .. vim.inspect(uses))
+      h.equal(uses[1].range.start.line, 2)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('answers references for a function parameter', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number {',
+        '  const total = a + b;',
+        '  return total;',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/references', {
+        textDocument = { uri = uri },
+        position = { line = 1, character = 16 },
+        context = { includeDeclaration = true },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'references request failed: ' .. vim.inspect(response))
+      local refs = response.result
+      h.equal(#refs, 2, 'expected declaration and use, got ' .. vim.inspect(refs))
+      h.equal(refs[1].range.start.line, 0)
+      h.equal(refs[1].range.start.character, 7)
+      h.equal(refs[2].range.start.line, 1)
+      h.equal(refs[2].range.start.character, 16)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('answers references across an import', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export const PI: number = 3.14159;',
+        'export fn area(r: number): number { return PI * r * r; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area, PI } from "./lib/geometry.tdm";',
+        'println(area(2) + PI);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local imported_uri = vim.uri_from_fname(dir .. '/lib/geometry.tdm')
+      local function references(line, character, include)
+        local response = client:request_sync('textDocument/references', {
+          textDocument = { uri = uri },
+          position = { line = line, character = character },
+          context = { includeDeclaration = include },
+        }, TIMEOUT, buf)
+        h.ok(response ~= nil and response.err == nil, 'references request failed: ' .. vim.inspect(response))
+        return response.result
+      end
+      local area_refs = references(1, 8, true)
+      h.equal(#area_refs, 3, 'expected current import, current use and imported declaration, got ' .. vim.inspect(area_refs))
+      h.equal(area_refs[1].uri, uri)
+      h.equal(area_refs[1].range.start.line, 0)
+      h.equal(area_refs[1].range.start.character, 9)
+      h.equal(area_refs[2].uri, uri)
+      h.equal(area_refs[2].range.start.line, 1)
+      h.equal(area_refs[2].range.start.character, 8)
+      h.equal(area_refs[3].uri, imported_uri)
+      h.equal(area_refs[3].range.start.line, 1)
+      h.equal(area_refs[3].range.start.character, 10)
+      local pi_refs = references(1, 18, true)
+      h.equal(#pi_refs, 4, 'expected current import, current use, imported declaration and use, got ' .. vim.inspect(pi_refs))
+      h.equal(pi_refs[1].range.start.line, 0)
+      h.equal(pi_refs[1].range.start.character, 15)
+      h.equal(pi_refs[2].range.start.line, 1)
+      h.equal(pi_refs[2].range.start.character, 18)
+      h.equal(pi_refs[3].uri, imported_uri)
+      h.equal(pi_refs[3].range.start.line, 0)
+      h.equal(pi_refs[3].range.start.character, 13)
+      h.equal(pi_refs[4].uri, imported_uri)
+      h.equal(pi_refs[4].range.start.line, 1)
+      h.equal(pi_refs[4].range.start.character, 43)
+      local area_uses = references(1, 8, false)
+      h.equal(#area_uses, 2, 'expected current import and use, got ' .. vim.inspect(area_uses))
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns nil for references on an unknown name', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void {',
+        '  println(missing);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/references', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 1, character = 10 },
+        context = { includeDeclaration = true },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'references request failed: ' .. vim.inspect(response))
+      h.equal(response.result, nil)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('lists document symbols with their kinds', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number {',
+        '  const total = a + b;',
+        '  return total;',
+        '}',
+        'class Vec {',
+        '  x: number;',
+        '}',
+        'interface Shape {',
+        '  area(): number;',
+        '}',
+        'enum Color {',
+        '  Red,',
+        '}',
+        'type Point = { x: number, y: number };',
+        'extern fn puts(s: string): void;',
+        'const PI: number = 3.14;',
+        'let count: number = 0;',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/documentSymbol', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentSymbol request failed: ' .. vim.inspect(response))
+      local symbols = response.result
+      h.equal(#symbols, 8, 'expected eight top-level symbols, got ' .. vim.inspect(symbols))
+      local by_name = {}
+      for _, symbol in ipairs(symbols) do
+        by_name[symbol.name] = symbol
+      end
+      h.equal(by_name.add.kind, 12)
+      h.equal(by_name.Vec.kind, 5)
+      h.equal(by_name.Shape.kind, 11)
+      h.equal(by_name.Color.kind, 10)
+      h.equal(by_name.Point.kind, 26)
+      h.equal(by_name.puts.kind, 12)
+      h.equal(by_name.PI.kind, 14)
+      h.equal(by_name.count.kind, 13)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('reports document symbol ranges and selection ranges', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number): number {',
+        '  return a;',
+        '}',
+        'class Vec {',
+        '  x: number;',
+        '}',
+        'const PI: number = 3.14;',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/documentSymbol', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentSymbol request failed: ' .. vim.inspect(response))
+      local by_name = {}
+      for _, symbol in ipairs(response.result) do
+        by_name[symbol.name] = symbol
+      end
+      local add = by_name.add
+      h.equal(add.range.start.line, 0)
+      h.equal(add.range['end'].line, 2)
+      h.equal(add.selectionRange.start.line, 0)
+      h.equal(add.selectionRange.start.character, 3)
+      h.equal(add.selectionRange['end'].character, 6)
+      local vec = by_name.Vec
+      h.equal(vec.range.start.line, 3)
+      h.equal(vec.range['end'].line, 5)
+      h.equal(vec.selectionRange.start.line, 3)
+      h.equal(vec.selectionRange.start.character, 6)
+      local pi = by_name.PI
+      h.equal(pi.range.start.line, 6)
+      h.equal(pi.selectionRange.start.character, 6)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('includes function parameters as document symbol children', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number {',
+        '  return a + b;',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/documentSymbol', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentSymbol request failed: ' .. vim.inspect(response))
+      h.equal(#response.result, 1)
+      local add = response.result[1]
+      h.equal(add.name, 'add')
+      h.ok(add.children ~= nil, 'expected function children')
+      h.equal(#add.children, 2)
+      h.equal(add.children[1].name, 'a')
+      h.equal(add.children[1].kind, 13)
+      h.equal(add.children[1].selectionRange.start.line, 0)
+      h.equal(add.children[1].selectionRange.start.character, 7)
+      h.equal(add.children[2].name, 'b')
+      h.equal(add.children[2].selectionRange.start.character, 18)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns nil for document symbols of a missing file', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', SAMPLE)
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/documentSymbol', {
+        textDocument = { uri = vim.uri_from_fname(dir .. '/missing.tdm') },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentSymbol request failed: ' .. vim.inspect(response))
+      h.equal(response.result, nil)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns an empty list for document symbols of an empty file', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/empty.tdm', { '' })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/documentSymbol', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentSymbol request failed: ' .. vim.inspect(response))
+      h.equal(#response.result, 0)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()

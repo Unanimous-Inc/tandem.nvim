@@ -100,6 +100,10 @@ queries and starts tree-sitter itself.
 | Diagnostics | `tdm-lsp` over stdio: `tandem check` errors and `tandem lint` warnings; `:TandemCheck` and `:TandemLint` run them into quickfix |
 | Code actions | `tdm-lsp` quick fixes: rename an unused binding to `_name`, insert a missing `;` at the end of the previous line |
 | LSP commands | `:TandemLspStart`, `:TandemLspStop` and `:TandemLspRestart` for the current Tandem buffer |
+| Hover | `tdm-lsp` shows the declaration of the name under the cursor: a function signature, a class/interface/enum/type header, a `let`/`const` line, a parameter's `name: type`, or the declaration an import names in the imported file |
+| Definition | `tdm-lsp` jumps to the declaration of the name under the cursor, in the same file or in the file an import names |
+| References | `tdm-lsp` lists every use of the name under the cursor in the current file and, for an import, the imported file; `includeDeclaration` controls whether the declaration is included |
+| Document symbols | `tdm-lsp` lists top-level functions, classes, interfaces, enums, types, externs, `let`/`const` bindings and function parameters for the outline |
 
 `:checkhealth tandem` prints one line per requirement — filetype, parser,
 queries, formatter, language server, compiler — and every failing line names
@@ -118,6 +122,24 @@ deleting the declaration. A missing-semicolon error (`Expected ';' after ...`)
 inserts `;` at the end of the previous non-empty line. Run
 `vim.lsp.buf.code_action()` with the cursor on the diagnostic; Neovim 0.11 and
 newer map `gra` to it.
+
+`tdm-lsp` answers hover and go-to-definition from the declarations in the
+document: functions, classes, interfaces, enums, type aliases, `let`/`const`
+bindings, `extern` functions and function parameters (scoped to the enclosing
+function, innermost first). A name an import introduces resolves to its
+declaration in the imported file, including the default export, and the hover
+names the file it came from. Hover shows the declaration as a `tandem` code
+block; definition returns the declaration's location. Run
+`vim.lsp.buf.hover()` (`K`) and `vim.lsp.buf.definition()` (`gd`); both return
+nothing for a name the server cannot find a declaration for.
+
+`tdm-lsp` also answers `textDocument/references` and
+`textDocument/documentSymbol`. References list every use of the name under the
+cursor in the current file and, when the name comes from an import, in the
+imported file; the declaration is included when the request asks for it.
+Document symbols list the file's top-level declarations with their kinds and
+ranges, with function parameters as children. Run
+`vim.lsp.buf.references()` and `vim.lsp.buf.document_symbol()`.
 
 `:TandemInfo` prints one line for the current buffer: `filetype`, `language`,
 `parser` (`active` or `missing`), `lsp` (`running`, `not started`, `off` or
@@ -245,7 +267,8 @@ it.
 Opens the file in a headless Neovim and prints the filetype, which parser was
 loaded, whether the queries loaded, how many highlight captures they produced,
 and any diagnostics. It also prints `formatexpr`, `foldmethod`, the formatter
-command and source, the compiler path and the language server command.
+command and source, the compiler path, the language server command and the
+capabilities the server advertises.
 `--clean` runs it with no user config, which proves the plugin needs nothing
 else; it may come before or after the file. `--help` prints the usage, an
 unknown option exits 2, and paths with spaces work.
