@@ -40,7 +40,17 @@ h.describe('scripts/probe.lua', function()
   h.it('reports the language server capabilities', function()
     helpers.with_tempdir(function(dir)
       local path = helpers.write(dir .. '/sample.tdm', { 'fn main(): void {}' })
-      local result = probe(path)
+      local bin = dir .. '/bin'
+      vim.fn.mkdir(bin, 'p')
+      local linked = vim.system({ 'ln', '-sf', root .. '/bin/tdm-lsp.mjs', bin .. '/tdm-lsp' }, { text = true }):wait()
+      h.equal(linked.code, 0, 'could not link tdm-lsp: ' .. tostring(linked.stderr))
+      local saved_path = vim.env.PATH
+      vim.env.PATH = bin .. ':' .. saved_path
+      local ok, result = pcall(probe, path)
+      vim.env.PATH = saved_path
+      if not ok then
+        error(result, 0)
+      end
       h.equal(result.code, 0, 'verify.fish failed: ' .. tostring(result.stderr))
       h.contains(result.stdout, 'lsp caps:      ')
       h.contains(result.stdout, 'hoverProvider')
