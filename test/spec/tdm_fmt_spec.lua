@@ -52,6 +52,22 @@ h.describe('bin/tdm-fmt', function()
     h.contains(result.stderr, 'tdm-fmt: cannot create a scratch file')
     h.equal(result.stdout, '')
   end)
+
+  h.it('formats through the compiler and removes the scratch file', function()
+    helpers.with_tempdir(function(dir)
+      local tmp = dir .. '/tmp'
+      vim.fn.mkdir(tmp, 'p')
+      local bin = fake_compiler(
+        dir .. '/tandem',
+        '#!/bin/sh\nprintf "fn main(): void {\\n  return;\\n}\\n" > "$2"\n'
+      )
+      local result = run_fmt({ TANDEM_BIN = bin, TMPDIR = tmp }, 'fn main(): void { return; }\n')
+      h.equal(result.code, 0, 'tdm-fmt failed: ' .. tostring(result.stderr))
+      h.equal(result.stdout, 'fn main(): void {\n  return;\n}\n')
+      local leftovers = vim.fn.glob(tmp .. '/tdm-fmt.*', true, true)
+      h.equal(#leftovers, 0, 'expected no scratch files left: ' .. vim.inspect(leftovers))
+    end)
+  end)
 end)
 
 h.run()
