@@ -705,6 +705,7 @@ function callAtPosition(analysis, position) {
     const tokenStart = offsetAt(starts, token.line, token.character);
     if (tokenStart > offset) break;
     if (token.type !== 'punct') continue;
+    if (token.text === ')' && tokenStart === offset) break;
     if (token.text === '(') stack.push(i);
     else if (token.text === ')') stack.pop();
   }
