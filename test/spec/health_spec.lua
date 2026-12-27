@@ -243,6 +243,47 @@ h.describe(':checkhealth tandem', function()
       end)
     end)
   end)
+
+  h.it('reports tdm-lsp needing node when node is not executable', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler = fake_tools(dir)
+        local bin = dir .. '/bin'
+        vim.fn.mkdir(bin, 'p')
+        helpers.executable(bin .. '/tdm-lsp', '#!/usr/bin/env node\n')
+        tandem.config.compiler = compiler
+        tandem.config.formatter = { 'tdm-fmt' }
+        tandem.config.lsp_command = nil
+        with_env({ PATH = bin }, function()
+          local calls = capture_health()
+          h.ok(find(calls, 'error', 'tdm-lsp needs node'), 'expected an error line for the missing node runtime')
+          h.ok(find(calls, 'info', 'fix: '), 'expected a fix line for the missing node runtime')
+        end)
+      end)
+    end)
+  end)
+
+  h.it('accepts tdm-lsp on PATH when node is executable', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler = fake_tools(dir)
+        local bin = dir .. '/bin'
+        vim.fn.mkdir(bin, 'p')
+        helpers.executable(bin .. '/tdm-lsp', '#!/usr/bin/env node\n')
+        helpers.executable(bin .. '/node', '#!/bin/sh\nexit 0\n')
+        tandem.config.compiler = compiler
+        tandem.config.formatter = { 'tdm-fmt' }
+        tandem.config.lsp_command = nil
+        with_env({ PATH = bin }, function()
+          local calls = capture_health()
+          h.ok(find(calls, 'ok', 'tdm-lsp: tdm-lsp'), 'expected the language server line to be ok')
+          h.equal(find(calls, 'error', 'tdm-lsp needs node'), nil, 'node is executable, so no error')
+        end)
+      end)
+    end)
+  end)
 end)
 
 h.run()
