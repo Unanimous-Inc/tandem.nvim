@@ -45,7 +45,6 @@
   "for"
   "switch"
   "case"
-  "default"
   "return"
   "break"
   "continue"
@@ -60,7 +59,13 @@
 
 "defer" @keyword
 
+(switch_default "default" @keyword)
+(export_statement "default" @keyword)
+
 (member_modifier) @keyword.modifier
+
+(class_declaration "abstract" @keyword.modifier)
+(class_member "abstract" @keyword.modifier)
 
 "mut" @keyword.modifier
 
@@ -162,21 +167,38 @@
   name: (identifier) @constant)
 
 (call_expression
-  function: (expression
-    (primary_expression
-      (identifier) @function.call)))
+  function: (primary_expression
+    (identifier) @function.call))
 
 (call_expression
-  function: (expression
-    (primary_expression
-      (member_expression
-        property: (_) @function.call))))
+  function: (primary_expression
+    (member_expression
+      property: (_) @function.call)))
 
 (call_expression
-  function: (expression
-    (primary_expression
-      (optional_expression
-        rest: (property_identifier) @function.call))))
+  function: (primary_expression
+    (optional_expression
+      rest: (property_identifier) @function.call)))
+
+(call_expression
+  function: (primary_expression
+    (optional_expression
+      rest: (identifier) @function.call)))
+
+(call_expression
+  function: (identifier) @function.call)
+
+(call_expression
+  function: (member_expression
+    property: (_) @function.call))
+
+(call_expression
+  function: (optional_expression
+    rest: (property_identifier) @function.call))
+
+(call_expression
+  function: (optional_expression
+    rest: (identifier) @function.call))
 
 ((identifier) @function.builtin
   (#any-of? @function.builtin
@@ -186,6 +208,9 @@
 ; ---- parameters, bindings, members --------------------------------------
 
 (parameter
+  name: (identifier) @variable.parameter)
+
+(interface_parameters
   name: (identifier) @variable.parameter)
 
 (object_assignment_pattern
@@ -214,6 +239,15 @@
 
 (pair_pattern
   key: (_) @property)
+
+(pair_pattern
+  value: (identifier) @variable)
+
+(pattern_element
+  (identifier) @variable)
+
+(rest_pattern
+  value: (identifier) @variable)
 
 (import_specifier
   name: (identifier) @variable)
@@ -260,7 +294,6 @@
 
 (unsafe_block "unsafe" @keyword)
 
-(this) @variable.builtin
 (super) @variable.builtin
 
 ; ---- operators -----------------------------------------------------------
