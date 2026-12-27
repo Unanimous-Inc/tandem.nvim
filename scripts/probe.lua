@@ -47,6 +47,9 @@ end) or '?')
 line('formatprg:     %s', safe(function()
   return vim.bo[buf].formatprg
 end) or '?')
+line('indentexpr:    %s', safe(function()
+  return vim.bo[buf].indentexpr
+end) or '?')
 line('foldexpr:      %s', safe(function()
   return vim.api.nvim_get_option_value('foldexpr', { scope = 'local', win = 0 })
 end) or '?')
