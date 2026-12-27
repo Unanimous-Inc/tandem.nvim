@@ -52,9 +52,10 @@ end
 set file $resolved
 
 set -lx TANDEM_VERIFY_ROOT $root
+set -l probe "lua local ok, err = pcall(dofile, vim.env.TANDEM_VERIFY_ROOT .. '/scripts/probe.lua'); if not ok then io.stderr:write(tostring(err) .. '\\n'); vim.cmd('cq') end"
 if test $clean -eq 1
-    nvim --headless -n -i NONE --clean --cmd "lua vim.opt.runtimepath:append(vim.env.TANDEM_VERIFY_ROOT)" $file -c "lua dofile(vim.env.TANDEM_VERIFY_ROOT .. '/scripts/probe.lua')"
+    nvim --headless -n -i NONE --clean --cmd "lua vim.opt.runtimepath:append(vim.env.TANDEM_VERIFY_ROOT)" $file -c $probe
 else
-    nvim --headless -n -i NONE $file -c "lua dofile(vim.env.TANDEM_VERIFY_ROOT .. '/scripts/probe.lua')"
+    nvim --headless -n -i NONE $file -c $probe
 end
 exit $status
