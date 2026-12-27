@@ -111,6 +111,17 @@ h.describe('tree-sitter parser and queries', function()
     h.ok(has(folds, '{ x, y }'), 'expected the object pattern to fold')
     h.ok(has(folds, '[a, , c]'), 'expected the array pattern to fold')
   end)
+
+  h.it('folds interface and extern parameter lists', function()
+    local folds = captures({
+      'interface I {',
+      '  f(x: f64): void;',
+      '}',
+      'extern "m" fn cos(y: f64): f64;',
+    }, 'folds').fold
+    h.ok(has(folds, '(x: f64)'), 'expected the interface parameter list to fold')
+    h.ok(has(folds, '(y: f64)'), 'expected the extern parameter list to fold')
+  end)
 end)
 
 h.run()
