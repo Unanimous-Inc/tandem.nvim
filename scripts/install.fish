@@ -137,6 +137,12 @@ else
     ln -sf $root/plugin/tandem.lua $site/plugin/tandem.lua
     ln -sfn $root/lua/tandem $site/lua/tandem
     ln -sfn $root/queries/tandem $site/queries/tandem
+    for path in ftdetect/tdm.lua ftplugin/tdm.lua indent/tdm.lua plugin/tandem.lua lua/tandem queries/tandem
+        if not test -L $site/$path
+            echo "tdm-install: FAILED to link $site/$path" >&2
+            exit 1
+        end
+    end
     echo "linked the plugin"
 end
 
