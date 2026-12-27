@@ -2255,6 +2255,32 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('completes a namespace import as a module', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import * as geo from "./lib/geometry.tdm";',
+        'println(geo);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = uri },
+        position = { line = 1, character = 0 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local geo = completion_item(response.result.items, 'geo')
+      h.ok(geo ~= nil, 'expected the namespace import in completion items')
+      h.equal(geo.kind, 9)
+      h.contains(geo.detail, 'from ./lib/geometry.tdm')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
