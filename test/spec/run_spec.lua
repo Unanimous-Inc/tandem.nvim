@@ -80,6 +80,42 @@ h.describe('tandem run and test', function()
       end)
     end)
   end)
+
+  h.it('streams run output into the quickfix list', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler = fake_compiler(
+          dir,
+          '#!/bin/sh\nprintf "hello from run\\n"\nprintf "app.tdm:2:3: something\\n" >&2\nexit 0\n'
+        )
+        tandem.config.compiler = compiler
+        local path = helpers.write(dir .. '/app.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        local job = tandem.run(buf)
+        h.ok(type(job) == 'number' and job > 0, 'expected a job id, got ' .. vim.inspect(job))
+        vim.fn.jobwait({ job }, 5000)
+        local ready = helpers.wait_for(function()
+          return #vim.fn.getqflist() >= 2
+        end, 5000)
+        h.ok(ready, 'expected quickfix entries, got ' .. vim.inspect(vim.fn.getqflist()))
+        local items = vim.fn.getqflist()
+        local texts = {}
+        for _, item in ipairs(items) do
+          texts[#texts + 1] = item.text
+        end
+        h.ok(vim.tbl_contains(texts, 'hello from run'), 'expected stdout in quickfix')
+        local parsed = false
+        for _, item in ipairs(items) do
+          if item.lnum == 2 and item.col == 3 and item.text == 'something' then
+            parsed = true
+          end
+        end
+        h.ok(parsed, 'expected app.tdm:2:3 to be parsed into a quickfix entry')
+        close_quickfix()
+      end)
+    end)
+  end)
 end)
 
 h.run()
