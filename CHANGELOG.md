@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `tdm-lsp` advertises `completionProvider` and answers
+  `textDocument/completion` with declarations in scope, imported bindings and
+  Tandem keywords. Items carry completion kinds and details (signature, import
+  source or `keyword`), scoped declarations win on name collisions, and items
+  are filtered by the identifier prefix before the cursor. A missing file
+  returns nothing. `scripts/probe.lua` reports `completionProvider`.
 - `tdm-lsp` advertises `documentHighlightProvider` and answers
   `textDocument/documentHighlight` with the declaration and every use of the
   name under the cursor in the current file, marking the declaration as a
