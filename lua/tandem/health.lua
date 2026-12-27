@@ -34,6 +34,13 @@ local function needs_node(command)
   return false
 end
 
+local function parser_status()
+  local loaded, err = pcall(vim.treesitter.language.add, 'tandem')
+  local files = vim.fn.globpath(vim.o.runtimepath, 'parser/tandem.*', true, true)
+  local file = files ~= nil and files[1] or nil
+  return loaded, file, err
+end
+
 function M.check()
   local tandem = require('tandem')
 
@@ -50,12 +57,11 @@ function M.check()
   )
 
   -- 2. parser
-  local parser_ok = pcall(vim.treesitter.language.add, 'tandem')
-  local parser_file = vim.fn.globpath(vim.o.runtimepath, 'parser/tandem.*', true, true)
-  parser_ok = parser_ok and parser_file ~= nil and #parser_file > 0
+  local parser_ok, parser_file = parser_status()
+  parser_ok = parser_ok and parser_file ~= nil
   report(
     parser_ok,
-    parser_ok and ('parser found: ' .. parser_file[1])
+    parser_ok and ('parser found: ' .. parser_file)
       or 'parser/tandem.so not found: no highlighting, folding or indent queries',
     'run scripts/install.fish (it builds the parser with cc), or copy parser/tandem.so into '
       .. vim.fn.stdpath('data')
