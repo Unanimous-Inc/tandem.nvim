@@ -33,6 +33,7 @@ h.describe('filetype and ftplugin', function()
       h.equal(vim.bo[buf].tabstop, 2)
       h.equal(vim.bo[buf].indentexpr, "v:lua.require'tandem.indent'.expr()")
       h.equal(vim.bo[buf].formatexpr, "v:lua.require'tandem'.format_expr()")
+      h.equal(vim.bo[buf].formatprg, '')
       h.equal(vim.api.nvim_get_option_value('foldmethod', { scope = 'local', win = 0 }), 'expr')
       h.equal(
         vim.api.nvim_get_option_value('foldexpr', { scope = 'local', win = 0 }),

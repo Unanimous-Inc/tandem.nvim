@@ -16,9 +16,13 @@ if not ok then
   return
 end
 
-vim.api.nvim_create_user_command('TandemFormat', function()
-  tandem.format_buffer(0)
-end, { desc = 'Format the buffer with tandem fmt' })
+vim.api.nvim_create_user_command('TandemFormat', function(opts)
+  if opts.range and opts.range > 0 then
+    tandem.format_buffer(0, opts.line1, opts.line2)
+  else
+    tandem.format_buffer(0)
+  end
+end, { desc = 'Format the buffer or range with tandem fmt', range = true })
 
 vim.api.nvim_create_user_command('TandemInfo', function()
   local buf = vim.api.nvim_get_current_buf()

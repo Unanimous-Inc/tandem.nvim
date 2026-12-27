@@ -110,30 +110,46 @@ function M.lsp_command()
   return nil
 end
 
--- Runs the formatter over the whole buffer and keeps the cursor where it was.
--- The text goes through `tdm-fmt`, which is `tandem fmt` over stdin/stdout.
-function M.format_buffer(buf)
+-- Runs the formatter over the whole buffer, or over lines `first`..`last`
+-- (1-based, inclusive), and keeps the cursor where it was. The text goes
+-- through `tdm-fmt`, which is `tandem fmt` over stdin/stdout.
+function M.format_buffer(buf, first, last)
   buf = (buf == nil or buf == 0) and vim.api.nvim_get_current_buf() or buf
+  if not vim.bo[buf].modifiable then
+    vim.notify('tandem: buffer is not modifiable', vim.log.levels.ERROR)
+    return false
+  end
+  local total = vim.api.nvim_buf_line_count(buf)
+  first = math.max(1, math.min(first or 1, total))
+  last = math.max(first, math.min(last or total, total))
   local command = M.formatter_command()
-  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  local lines = vim.api.nvim_buf_get_lines(buf, first - 1, last, false)
   local output = vim.fn.systemlist(command, lines)
   if vim.v.shell_error ~= 0 then
     vim.notify('tdm-fmt exited ' .. vim.v.shell_error, vim.log.levels.ERROR)
     return false
   end
-  if output[1] == '' then
-    table.remove(output, 1)
+  local current = vim.api.nvim_get_current_buf()
+  local view = buf == current and vim.fn.winsaveview() or nil
+  vim.api.nvim_buf_set_lines(buf, first - 1, last, false, output)
+  if view then
+    vim.fn.winrestview(view)
   end
-  local view = vim.fn.winsaveview()
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, output)
-  vim.fn.winrestview(view)
   return true
 end
 
--- `formatexpr` for gq and :[range]format.
+-- `formatexpr` for gq. Vim passes the range in v:lnum and v:count, and falls
+-- back to its own text reflow when this returns non-zero, so it always
+-- returns 0: the formatter either handled the range or reported its failure.
 function M.format_expr()
-  M.format_buffer(0)
-  return 1
+  local lnum = vim.v.lnum
+  local count = vim.v.count
+  if lnum and lnum > 0 then
+    M.format_buffer(0, lnum, lnum + math.max(count or 1, 1) - 1)
+  else
+    M.format_buffer(0)
+  end
+  return 0
 end
 
 local started = {}

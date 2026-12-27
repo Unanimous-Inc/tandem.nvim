@@ -23,8 +23,7 @@ vim.opt_local.foldmethod = 'expr'
 vim.opt_local.foldexpr = 'v:lua.vim.treesitter.foldexpr()'
 vim.opt_local.foldlevel = 99
 
--- `gq` and `:Format` go through the canonical printer.
+-- `gq` and `:TandemFormat` go through the canonical printer.
 vim.bo.formatexpr = "v:lua.require'tandem'.format_expr()"
-vim.bo.formatprg = require('tandem').formatter_command_string()
 
 require('tandem').attach(vim.api.nvim_get_current_buf())

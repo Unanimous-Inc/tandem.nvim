@@ -127,8 +127,115 @@ h.describe('format_buffer', function()
         tandem.config.formatter = { formatter }
         local path = helpers.write(dir .. '/sample.tdm', { 'const   x:number=1;' })
         local buf = helpers.open(path)
-        h.equal(tandem.format_expr(), 1)
+        h.equal(tandem.format_expr(), 0)
         h.equal(helpers.lines(buf), { 'const x: number = 1;' })
+      end)
+    end)
+  end)
+
+  h.it('does not fall back to internal reflow when the formatter handles the line', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local formatter = helpers.executable(dir .. '/fmt', '#!/bin/sh\ncat\n')
+        tandem.config.formatter = { formatter }
+        local long = 'const message: string = "' .. string.rep('word ', 40) .. '";'
+        local path = helpers.write(dir .. '/sample.tdm', { long })
+        local buf = helpers.open(path)
+        vim.api.nvim_win_set_cursor(0, { 1, 0 })
+        vim.cmd('normal! gqq')
+        h.equal(helpers.lines(buf), { long })
+      end)
+    end)
+  end)
+
+  h.it('formats only the requested range', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local formatter = helpers.executable(dir .. '/fmt', "#!/bin/sh\nsed 's/^/X/'\n")
+        tandem.config.formatter = { formatter }
+        local path = helpers.write(dir .. '/sample.tdm', { 'one', 'two', 'three' })
+        local buf = helpers.open(path)
+        h.equal(tandem.format_buffer(buf, 2, 3), true)
+        h.equal(helpers.lines(buf), { 'one', 'Xtwo', 'Xthree' })
+      end)
+    end)
+  end)
+
+  h.it('formats only the range gq passes', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local formatter = helpers.executable(dir .. '/fmt', "#!/bin/sh\nsed 's/^/X/'\n")
+        tandem.config.formatter = { formatter }
+        local path = helpers.write(dir .. '/sample.tdm', { 'one', 'two', 'three' })
+        local buf = helpers.open(path)
+        vim.api.nvim_win_set_cursor(0, { 1, 0 })
+        vim.cmd('normal! gq2G')
+        h.equal(helpers.lines(buf), { 'Xone', 'Xtwo', 'three' })
+      end)
+    end)
+  end)
+
+  h.it('keeps a leading blank line from the formatter', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local formatter = helpers.executable(
+          dir .. '/fmt',
+          '#!/bin/sh\ncat >/dev/null\nprintf "\\nfn f(): void {\\n}\\n"\n'
+        )
+        tandem.config.formatter = { formatter }
+        local path = helpers.write(dir .. '/sample.tdm', { 'fn f(): void {}' })
+        local buf = helpers.open(path)
+        h.equal(tandem.format_buffer(buf), true)
+        h.equal(helpers.lines(buf), { '', 'fn f(): void {', '}' })
+      end)
+    end)
+  end)
+
+  h.it('leaves the cursor alone when formatting another buffer', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local formatter = helpers.executable(dir .. '/fmt', '#!/bin/sh\ncat\n')
+        tandem.config.formatter = { formatter }
+        local first = helpers.write(dir .. '/first.tdm', { 'one', 'two', 'three' })
+        local second = helpers.write(dir .. '/second.tdm', { 'four', 'five' })
+        local buf = helpers.open(first)
+        vim.api.nvim_win_set_cursor(0, { 2, 1 })
+        local other = vim.fn.bufadd(second)
+        vim.fn.bufload(other)
+        h.equal(tandem.format_buffer(other), true)
+        h.equal(vim.api.nvim_win_get_cursor(0), { 2, 1 })
+        h.equal(vim.api.nvim_get_current_buf(), buf)
+      end)
+    end)
+  end)
+
+  h.it('refuses to format an unmodifiable buffer', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local formatter = helpers.executable(dir .. '/fmt', "#!/bin/sh\nsed 's/^/X/'\n")
+        tandem.config.formatter = { formatter }
+        local path = helpers.write(dir .. '/sample.tdm', { 'one' })
+        local buf = helpers.open(path)
+        vim.bo[buf].modifiable = false
+        local messages = {}
+        local original_notify = vim.notify
+        vim.notify = function(message, level)
+          messages[#messages + 1] = { message = message, level = level }
+        end
+        local ok, result = pcall(tandem.format_buffer, buf)
+        vim.notify = original_notify
+        h.ok(ok, 'format_buffer raised: ' .. tostring(result))
+        h.equal(result, false)
+        h.equal(helpers.lines(buf), { 'one' })
+        h.equal(#messages, 1)
+        h.contains(messages[1].message, 'not modifiable')
+        h.equal(messages[1].level, vim.log.levels.ERROR)
       end)
     end)
   end)
@@ -145,6 +252,28 @@ h.describe('format_buffer', function()
         local buf = helpers.open(path)
         h.equal(tandem.format_buffer(buf), true)
         h.equal(helpers.lines(buf), { 'fn f(): number {', '  return 1;', '}' })
+      end)
+    end)
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        tandem.config.formatter = { root .. '/bin/tdm-fmt' }
+        local path = helpers.write(dir .. '/sample.tdm', {
+          'fn a(): number { return 1; }',
+          'fn b(): number { return 2; }',
+          'fn c(): number { return 3; }',
+        })
+        local buf = helpers.open(path)
+        h.equal(tandem.format_buffer(buf, 1, 2), true)
+        h.equal(helpers.lines(buf), {
+          'fn a(): number {',
+          '  return 1;',
+          '}',
+          'fn b(): number {',
+          '  return 2;',
+          '}',
+          'fn c(): number { return 3; }',
+        })
       end)
     end)
   end)
