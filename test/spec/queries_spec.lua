@@ -131,6 +131,23 @@ h.describe('tree-sitter parser and queries', function()
     h.ok(has(operators, 'kind'), 'expected kind to be a keyword operator')
     h.ok(has(operators, 'is'), 'expected is to be a keyword operator')
   end)
+
+  h.it('highlights qualified types and get/set accessors', function()
+    local found = captures({
+      'fn rect(node: flex.LayoutNode): ui.TextRenderable {',
+      '  return node;',
+      '}',
+      'class Half {',
+      '  get value(self: Half): f64 { return self.private; }',
+      '  set value(self: Half, v: f64) { self.private = v; }',
+      '}',
+    }, 'highlights')
+    for _, name in ipairs({ 'flex', 'LayoutNode', 'ui', 'TextRenderable' }) do
+      h.ok(has(found.type, name), 'expected ' .. name .. ' to be highlighted as a type')
+    end
+    h.ok(has(found.keyword, 'get'), 'expected get to be a keyword')
+    h.ok(has(found.keyword, 'set'), 'expected set to be a keyword')
+  end)
 end)
 
 h.run()
