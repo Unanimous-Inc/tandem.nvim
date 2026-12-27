@@ -2207,6 +2207,27 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('filters completion items by the prefix before the cursor', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'const value = 1;',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = uri },
+        position = { line = 0, character = 8 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local items = response.result.items
+      h.equal(#items, 1, 'expected only the matching declaration, got ' .. vim.inspect(items))
+      h.equal(items[1].label, 'value')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
