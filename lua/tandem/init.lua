@@ -123,11 +123,27 @@ function M.format_buffer(buf, first, last)
   first = math.max(1, math.min(first or 1, total))
   last = math.max(first, math.min(last or total, total))
   local command = M.formatter_command()
+  if type(command) ~= 'table' or #command == 0 or vim.fn.executable(command[1]) ~= 1 then
+    local name = type(command) == 'table' and (command[1] or '') or tostring(command)
+    vim.notify('tandem: formatter not executable: ' .. name, vim.log.levels.ERROR)
+    return false
+  end
   local lines = vim.api.nvim_buf_get_lines(buf, first - 1, last, false)
-  local output = vim.fn.systemlist(command, lines)
+  local ok, output = pcall(vim.fn.systemlist, command, lines)
+  if not ok then
+    vim.notify('tandem: formatter failed: ' .. tostring(output), vim.log.levels.ERROR)
+    return false
+  end
   if vim.v.shell_error ~= 0 then
     vim.notify('tdm-fmt exited ' .. vim.v.shell_error, vim.log.levels.ERROR)
     return false
+  end
+  if #output == 0 and not (#lines == 1 and lines[1] == '') then
+    vim.notify('tandem: formatter produced no output', vim.log.levels.ERROR)
+    return false
+  end
+  if vim.deep_equal(output, lines) then
+    return true
   end
   local current = vim.api.nvim_get_current_buf()
   local view = buf == current and vim.fn.winsaveview() or nil

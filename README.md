@@ -99,6 +99,10 @@ queries and starts tree-sitter itself.
 queries, formatter, language server, compiler version — and every failing line
 names the fix.
 
+Formatting an already-formatted buffer leaves it untouched. If the formatter
+cannot be run, produces no output, or exits non-zero, `:TandemFormat` and `gq`
+report the error and leave the buffer alone.
+
 ## Requirements for the parts that need the compiler
 
 Highlighting and folding need nothing but Neovim and the parser.

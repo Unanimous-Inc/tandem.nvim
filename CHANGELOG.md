@@ -16,6 +16,9 @@
   falls back to its own text reflow after the formatter runs; a leading blank
   line from the formatter is kept, and formatting a non-current or unmodifiable
   buffer is safe.
+- `format_buffer` leaves an already-formatted buffer unmodified, and reports a
+  missing, empty, non-spawning or silent formatter instead of raising or
+  emptying the buffer.
 
 ## v0.1.0
 
