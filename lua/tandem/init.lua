@@ -125,9 +125,12 @@ function M.format_buffer(buf, first, last)
     vim.notify('tdm-fmt exited ' .. vim.v.shell_error, vim.log.levels.ERROR)
     return false
   end
-  local view = vim.fn.winsaveview()
+  local current = vim.api.nvim_get_current_buf()
+  local view = buf == current and vim.fn.winsaveview() or nil
   vim.api.nvim_buf_set_lines(buf, first - 1, last, false, output)
-  vim.fn.winrestview(view)
+  if view then
+    vim.fn.winrestview(view)
+  end
   return true
 end
 
