@@ -2,13 +2,13 @@
 --
 -- Tandem's layout is bracket-driven: a block, a literal, an argument list and a
 -- parameter list all open with a bracket and close with one, every statement
--- ends with `;`, and the canonical indent is two spaces per level. So the
--- indent of a line is the bracket depth of the line before it, which is what
--- this computes -- with string literals, template text and comments stripped
--- first so a bracket inside one of them does not count.
+-- ends with `;`, and the canonical indent is two spaces per level. The indent
+-- of a line is the bracket depth before it, with one level taken off when the
+-- line itself starts by closing a bracket.
 --
--- A `case`/`default` label inside a switch sits one level in from the `switch`,
--- which falls out of the same rule because `case` does not open a bracket.
+-- The depth is tracked from the top of the buffer rather than derived from the
+-- previous line's indent, so a line that closes one block and opens another
+-- (`} else {`, `} catch (e) {`) still leaves the next line one level deeper.
 
 local M = {}
 
@@ -39,23 +39,19 @@ function M.compute(lines, lnum, shiftwidth)
   if lnum > #lines then
     lnum = #lines
   end
-  local previous = lnum - 1
-  while previous >= 1 and not (lines[previous] or ''):match('%S') do
-    previous = previous - 1
+  local depth = 0
+  for i = 1, lnum - 1 do
+    depth = depth + delta(strip(lines[i] or ''))
   end
-  if previous < 1 then
-    return 0
-  end
-  local indent = #((lines[previous] or ''):match('^(%s*)') or '')
-  local result = indent + delta(strip(lines[previous] or '')) * step
   local current = strip(lines[lnum] or '')
+  local indent = depth
   if current:match('^%s*[%}%)%]]') then
-    result = result - step
+    indent = indent - 1
   end
-  if result < 0 then
-    return 0
+  if indent < 0 then
+    indent = 0
   end
-  return result
+  return indent * step
 end
 
 function M.expr()

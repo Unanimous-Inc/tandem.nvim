@@ -22,6 +22,39 @@ h.describe('indent module', function()
       h.equal(vim.bo[buf].indentexpr, "v:lua.require'tandem.indent'.expr()")
     end)
   end)
+
+  h.it('computes the depth of a line from the lines above it', function()
+    local indent = require('tandem.indent')
+    local lines = {
+      'fn f(): void {',
+      '  if (true) {',
+      '    return;',
+      '  } else {',
+      '    return;',
+      '  }',
+      '}',
+    }
+    h.equal(indent.compute(lines, 1, 2), 0)
+    h.equal(indent.compute(lines, 2, 2), 2)
+    h.equal(indent.compute(lines, 3, 2), 4)
+    h.equal(indent.compute(lines, 4, 2), 2)
+    h.equal(indent.compute(lines, 5, 2), 4)
+    h.equal(indent.compute(lines, 6, 2), 2)
+    h.equal(indent.compute(lines, 7, 2), 0)
+  end)
+
+  h.it('keeps a blank line at the depth of its block', function()
+    local indent = require('tandem.indent')
+    local lines = {
+      'fn f(): void {',
+      '  const x: number = 1;',
+      '',
+      '  return;',
+      '}',
+    }
+    h.equal(indent.compute(lines, 3, 2), 2)
+    h.equal(indent.compute(lines, 4, 2), 2)
+  end)
 end)
 
 h.describe('indenting a Tandem buffer', function()
@@ -34,6 +67,31 @@ h.describe('indenting a Tandem buffer', function()
     h.equal(result, {
       'fn f(): void {',
       '  return;',
+      '}',
+    })
+  end)
+
+  h.it('indents the body after } else { and } else if (...) {', function()
+    local result = reindent({
+      'fn classify(n: number): string {',
+      'if (n < 0) {',
+      'return "neg";',
+      '} else if (n == 0) {',
+      'return "zero";',
+      '} else {',
+      'return "pos";',
+      '}',
+      '}',
+    })
+    h.equal(result, {
+      'fn classify(n: number): string {',
+      '  if (n < 0) {',
+      '    return "neg";',
+      '  } else if (n == 0) {',
+      '    return "zero";',
+      '  } else {',
+      '    return "pos";',
+      '  }',
       '}',
     })
   end)
