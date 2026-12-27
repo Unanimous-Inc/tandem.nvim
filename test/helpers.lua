@@ -36,6 +36,7 @@ function M.with_tempdir(fn)
   local ok, err = xpcall(function()
     return fn(dir)
   end, debug.traceback)
+  M.cleanup_buffers()
   vim.fn.delete(dir, 'rf')
   if not ok then
     error(err, 0)
