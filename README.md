@@ -317,7 +317,10 @@ shapes they were written for:
 holds the grammar: `grammar.js`, the generated parser, and the three query
 files, which this plugin carries a copy of (`scripts/sync-queries.fish` keeps
 them identical, and `scripts/sync-queries.fish --check` exits 1 when a copy is
-out of date). `--treesitter` must name an existing directory; unknown options
+out of date). `scripts/test.fish` runs that check against the same grammar
+checkout it would build the parser from and refuses to run the suite while a
+copy differs, so a grammar that moved ahead of the queries cannot reach a
+release quietly. `--treesitter` must name an existing directory; unknown options
 and a missing value exit 2, and a temp file that cannot be created exits 1. It
 is pinned to the language rather than to a version: the grammar is pre-1.0,
 and a grammar that drifts from the compiler is worse than one that moves with
@@ -350,7 +353,12 @@ this plugin and Neovim's runtime on `runtimepath`.
 ```
 
 The suite builds `parser/tandem.so` first if it is missing, trying `cc`,
-`gcc` and `clang`, and reports a build failure. The filter is a literal
+`gcc` and `clang`, and reports a build failure. The build compiles the
+grammar's `src/scanner.c` beside `src/parser.c` when the checkout has one: a
+parser built without its external scanner links but fails to load, which
+Neovim reports as no parser at all. The suite also stops before any spec runs
+when `queries/tandem` differs from the grammar's `queries/`, naming the file to
+re-sync. The filter is a literal
 substring; `--help` prints the usage, and an unknown option or extra argument
 exits 2. The formatter and language server specs use fake executables, so they
 do not need the Tandem compiler; the one test that runs the real `tdm-fmt`
