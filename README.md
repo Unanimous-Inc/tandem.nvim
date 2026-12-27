@@ -105,6 +105,7 @@ queries and starts tree-sitter itself.
 | References | `tdm-lsp` lists every use of the name under the cursor in the current file and, for an import, the imported file; `includeDeclaration` controls whether the declaration is included |
 | Document highlights | `tdm-lsp` highlights the declaration and every use of the name under the cursor in the current file, marking the declaration as a write and uses as reads |
 | Completion | `tdm-lsp` completes declarations in scope, imported bindings and Tandem keywords, filtered by the prefix before the cursor |
+| Document links | `tdm-lsp` links each import source string to the imported file, resolving `.tdm` and directory-index imports |
 | Rename | `tdm-lsp` renames the name under the cursor and its uses: a local binding or parameter in the current file, a named import in the current file and the imported file, and an alias or default import only in the current file; `prepareRename` reports the range and placeholder |
 | Document symbols | `tdm-lsp` lists top-level functions, classes, interfaces, enums, types, externs, `let`/`const` bindings and function parameters for the outline |
 | Signature help | `tdm-lsp` shows the signature of the function being called and the active parameter, including imported and `extern` functions |
@@ -160,6 +161,13 @@ kind and a detail line with the declaration signature, the import source, or
 `keyword`; a scoped declaration wins when a name collides with a top-level
 one. Items are filtered by the identifier prefix before the cursor, and a
 missing file returns nothing.
+
+`tdm-lsp` also answers `textDocument/documentLink` for import statements: each
+import source string becomes a link to the imported file, resolving a missing
+`.tdm` extension and a directory `index.tdm`. Several names imported from the
+same statement share one link, and an import whose target cannot be found keeps
+its range and tooltip without a target. A file with no imports returns an empty
+list, and a missing file returns nothing.
 
 `tdm-lsp` also answers `textDocument/prepareRename` and
 `textDocument/rename`. Prepare returns the identifier's range and placeholder,

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `tdm-lsp` advertises `documentLinkProvider` and answers
+  `textDocument/documentLink` for import source strings, resolving `.tdm` and
+  directory-index imports to the imported file. Several names imported from
+  one statement share a link, an unresolved import keeps its range and tooltip
+  without a target, a file with no imports returns an empty list, and a
+  missing file returns nothing. `scripts/probe.lua` reports
+  `documentLinkProvider`.
 - `tdm-lsp` advertises `completionProvider` and answers
   `textDocument/completion` with declarations in scope, imported bindings and
   Tandem keywords. Items carry completion kinds and details (signature, import
