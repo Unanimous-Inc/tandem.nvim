@@ -13,7 +13,26 @@
 
 set -l here (realpath (dirname (status filename)))
 set -l root (realpath $here/..)
-set -l filter $argv[1]
+set -l filter
+set -l i 1
+while test $i -le (count $argv)
+    set -l arg $argv[$i]
+    switch $arg
+        case -h --help
+            echo "usage: scripts/test.fish [FILTER]"
+            exit 0
+        case '-*'
+            echo "test: unknown option: $arg" >&2
+            exit 2
+        case '*'
+            if test -n "$filter"
+                echo "test: unexpected argument: $arg" >&2
+                exit 2
+            end
+            set filter $arg
+    end
+    set i (math $i + 1)
+end
 
 if not test -f $root/parser/tandem.so
     set -l treesitter
@@ -22,10 +41,21 @@ if not test -f $root/parser/tandem.so
     else if test -d $root/../tandem-treesitter
         set treesitter (realpath $root/../tandem-treesitter)
     end
-    if test -n "$treesitter"; and test -f $treesitter/src/parser.c; and command -q cc
+    set -l cc
+    for candidate in cc gcc clang
+        if command -q $candidate
+            set cc (command -s $candidate)
+            break
+        end
+    end
+    if test -n "$treesitter"; and test -f $treesitter/src/parser.c; and test -n "$cc"
         echo "building parser/tandem.so from $treesitter"
         mkdir -p $root/parser
-        cc -O2 -fPIC -shared -I $treesitter/src $treesitter/src/parser.c -o $root/parser/tandem.so
+        $cc -O2 -fPIC -shared -I $treesitter/src $treesitter/src/parser.c -o $root/parser/tandem.so
+        if test $status -ne 0
+            echo "test: parser build failed with $cc" >&2
+            exit 2
+        end
     end
 end
 
@@ -36,7 +66,8 @@ end
 
 set -l specs (find $root/test/spec -name '*_spec.lua' | sort)
 if test -n "$filter"
-    set specs (string match -r ".*$filter.*" $specs)
+    set -l pattern (string escape --style=regex -- $filter)
+    set specs (string match -r -- ".*$pattern.*" $specs)
 end
 if test (count $specs) -eq 0
     echo "test: no spec matches '$filter'" >&2
