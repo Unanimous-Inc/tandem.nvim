@@ -354,15 +354,46 @@ function M.test_command(buf, args)
   return command, cwd
 end
 
+local function diagnostic_command(kind, buf, args)
+  local file, err = saved_buffer_file(buf)
+  if not file then
+    return nil, err
+  end
+  local compiler, compiler_err = compiler_or_error()
+  if not compiler then
+    return nil, compiler_err
+  end
+  local command = { compiler, kind }
+  for _, arg in ipairs(args or {}) do
+    command[#command + 1] = arg
+  end
+  command[#command + 1] = file
+  return command
+end
+
+function M.check_command(buf, args)
+  return diagnostic_command('check', buf, args)
+end
+
+function M.lint_command(buf, args)
+  return diagnostic_command('lint', buf, args)
+end
+
 local function quickfix_item(line)
   local file, lnum, col, text = line:match('^(.-):(%d+):(%d+): (.*)$')
   if file then
-    return { filename = file, lnum = tonumber(lnum), col = tonumber(col), text = text }
+    local kind = 'E'
+    local warning = text:match('^warning: (.*)$')
+    if warning then
+      kind = 'W'
+      text = warning
+    end
+    return { filename = file, lnum = tonumber(lnum), col = tonumber(col), text = text, type = kind }
   end
   return { text = line }
 end
 
-local function start_job(command, cwd, title)
+local function start_job(command, cwd, title, notify_exit)
   local items = {}
   local partial = { stdout = '', stderr = '' }
   local function publish()
@@ -404,7 +435,7 @@ local function start_job(command, cwd, title)
         end
       end
       publish()
-      if code ~= 0 then
+      if code ~= 0 and notify_exit ~= false then
         vim.notify(title .. ' exited ' .. code, vim.log.levels.ERROR)
       end
     end,
@@ -429,6 +460,22 @@ function M.test(buf, args)
     return false, cwd
   end
   return start_job(command, cwd, 'TandemTest')
+end
+
+function M.check(buf, args)
+  local command, err = M.check_command(buf, args)
+  if not command then
+    return false, err
+  end
+  return start_job(command, vim.fs.dirname(command[#command]), 'TandemCheck', false)
+end
+
+function M.lint(buf, args)
+  local command, err = M.lint_command(buf, args)
+  if not command then
+    return false, err
+  end
+  return start_job(command, vim.fs.dirname(command[#command]), 'TandemLint', false)
 end
 
 -- Conform.nvim reads its formatters from a table; this adds Tandem to it when
