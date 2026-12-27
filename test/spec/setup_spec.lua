@@ -73,6 +73,24 @@ h.describe('tandem.setup', function()
       end)
     end)
   end)
+
+  h.it('deletes the format augroup when the buffer is deleted', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        tandem.setup({ lsp = false })
+        local path = helpers.write(dir .. '/sample.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        tandem.setup({ format_on_save = true })
+        h.ok(pcall(vim.api.nvim_get_autocmds, { group = 'tandem_format_' .. buf }), 'expected the group to exist')
+        vim.api.nvim_buf_delete(buf, { force = true })
+        h.ok(
+          not pcall(vim.api.nvim_get_autocmds, { group = 'tandem_format_' .. buf }),
+          'expected the format augroup to be deleted'
+        )
+      end)
+    end)
+  end)
 end)
 
 h.run()
