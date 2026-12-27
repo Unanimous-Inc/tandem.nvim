@@ -254,6 +254,26 @@ h.describe('scripts/install.fish', function()
       h.contains(result.stderr, '--data-dir needs a directory')
     end)
   end)
+
+  h.it('fails when --treesitter names a missing directory', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local missing = dir .. '/missing-grammar'
+      local result = vim.system({
+        'fish',
+        copy .. '/scripts/install.fish',
+        '--treesitter',
+        missing,
+        '--data-dir',
+        dir .. '/data',
+        '--skip-parser',
+        '--no-lsp-links',
+      }, { text = true }):wait()
+      h.equal(result.code, 2)
+      h.contains(result.stderr, 'no such treesitter directory: ' .. missing)
+      h.ok(vim.uv.fs_stat(dir .. '/data') == nil, 'expected no install to happen')
+    end)
+  end)
 end)
 
 h.run()
