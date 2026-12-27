@@ -382,7 +382,13 @@ end
 local function quickfix_item(line)
   local file, lnum, col, text = line:match('^(.-):(%d+):(%d+): (.*)$')
   if file then
-    return { filename = file, lnum = tonumber(lnum), col = tonumber(col), text = text }
+    local kind = 'E'
+    local warning = text:match('^warning: (.*)$')
+    if warning then
+      kind = 'W'
+      text = warning
+    end
+    return { filename = file, lnum = tonumber(lnum), col = tonumber(col), text = text, type = kind }
   end
   return { text = line }
 end
