@@ -45,6 +45,13 @@ h.describe('bin/tdm-fmt', function()
       h.contains(result.stderr, 'tdm-fmt: tandem binary not executable: ' .. dir)
     end)
   end)
+
+  h.it('fails when the temp directory cannot create a scratch file', function()
+    local result = run_fmt({ TANDEM_BIN = '/bin/true', TMPDIR = '/nonexistent' })
+    h.equal(result.code, 2)
+    h.contains(result.stderr, 'tdm-fmt: cannot create a scratch file')
+    h.equal(result.stdout, '')
+  end)
 end)
 
 h.run()
