@@ -22,6 +22,12 @@
 - `scripts/probe.lua` reports `formatexpr` instead of the removed `formatprg`,
   plus `foldmethod`, the formatter command and source, the compiler path and
   the language server command.
+- `scripts/sync-queries.fish` is idempotent: it strips any header already in
+  the source before writing its own, so `queries/tandem/highlights.scm` no
+  longer carries a duplicated header. It resolves `--treesitter` from the
+  caller's directory instead of changing it, fails on a missing query source,
+  lets `--treesitter` win over `$TANDEM_TREESITTER`, and has `--check` to report
+  out-of-date copies without writing.
 
 ## v0.1.0
 
