@@ -1621,6 +1621,24 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('returns nil from prepareRename for an unknown name', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void { println(missing); }',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/prepareRename', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 26 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'prepareRename request failed: ' .. vim.inspect(response))
+      h.equal(response.result, nil)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
