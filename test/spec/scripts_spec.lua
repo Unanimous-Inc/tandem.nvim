@@ -12,6 +12,16 @@ h.describe('scripts/test.fish', function()
       h.contains(result.stdout, 'test: 1 spec files passed')
     end)
   end)
+
+  h.it('fails when no spec matches the filter', function()
+    helpers.with_tempdir(function(dir)
+      local result = vim
+        .system({ 'fish', root .. '/scripts/test.fish', 'no-such-spec' }, { cwd = dir, text = true })
+        :wait()
+      h.equal(result.code, 2)
+      h.contains(result.stderr, "no spec matches 'no-such-spec'")
+    end)
+  end)
 end)
 
 h.run()
