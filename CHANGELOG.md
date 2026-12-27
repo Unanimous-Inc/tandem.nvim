@@ -103,6 +103,11 @@
   single executable path string as well as a command list; an empty string is
   treated as unset. Previously a formatter path string made `:TandemFormat`
   report `formatter not executable` and `formatter_command_string()` raise.
+- `:TandemCheck` and `:TandemLint` run `tandem check` and `tandem lint` on the
+  current saved buffer, stream output into the quickfix list, parse
+  `file:line:col: [warning: ]message` entries with error and warning types, and
+  open the quickfix window. An unsaved buffer or missing compiler is reported
+  before any job starts, and a non-zero check exit is not reported as an error.
 
 ## v0.1.0
 
