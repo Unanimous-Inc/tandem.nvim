@@ -320,6 +320,29 @@ h.describe('format_buffer', function()
       end)
     end)
   end)
+
+  h.it('reports an empty formatter command list', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        tandem.config.formatter = {}
+        local path = helpers.write(dir .. '/sample.tdm', { 'const x: number = 1;' })
+        local buf = helpers.open(path)
+        local messages = {}
+        local original_notify = vim.notify
+        vim.notify = function(message, level)
+          messages[#messages + 1] = { message = message, level = level }
+        end
+        local ok, result = pcall(tandem.format_buffer, buf)
+        vim.notify = original_notify
+        h.ok(ok, 'format_buffer raised: ' .. tostring(result))
+        h.equal(result, false)
+        h.equal(#messages, 1)
+        h.contains(messages[1].message, 'formatter not executable:')
+        h.equal(messages[1].level, vim.log.levels.ERROR)
+      end)
+    end)
+  end)
 end)
 
 h.run()
