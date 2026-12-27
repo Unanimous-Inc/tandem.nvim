@@ -150,6 +150,11 @@ h.describe('tandem ir and asm', function()
       end)
     end)
   end)
+
+  h.it('defines :TandemIr and :TandemAsm', function()
+    h.equal(vim.fn.exists(':TandemIr'), 2)
+    h.equal(vim.fn.exists(':TandemAsm'), 2)
+  end)
 end)
 
 h.run()
