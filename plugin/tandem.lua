@@ -42,3 +42,19 @@ create_job_command('TandemRun', tandem.run, 'Run the current Tandem file with ta
 create_job_command('TandemTest', tandem.test, 'Run the Tandem test suite with tandem test')
 create_job_command('TandemCheck', tandem.check, 'Typecheck the current Tandem file with tandem check')
 create_job_command('TandemLint', tandem.lint, 'Lint the current Tandem file with tandem lint')
+
+local function create_lsp_command(name, fn, desc)
+  vim.api.nvim_create_user_command(name, function()
+    local id, err = fn(0)
+    if not id then
+      vim.notify(err, vim.log.levels.ERROR)
+    end
+  end, { desc = desc })
+end
+
+create_lsp_command('TandemLspStart', tandem.start_lsp, 'Start tdm-lsp for the current Tandem buffer')
+create_lsp_command('TandemLspRestart', tandem.restart_lsp, 'Restart tdm-lsp for the current Tandem buffer')
+
+vim.api.nvim_create_user_command('TandemLspStop', function()
+  tandem.stop_lsp(0)
+end, { desc = 'Stop tdm-lsp for the current Tandem buffer' })
