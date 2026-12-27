@@ -804,6 +804,7 @@ class Server {
               definitionProvider: true,
               referencesProvider: true,
               documentSymbolProvider: true,
+              signatureHelpProvider: { triggerCharacters: ['(', ','] },
             },
           },
         });
@@ -866,6 +867,10 @@ class Server {
       }
       case 'textDocument/documentSymbol': {
         this.send({ id, result: this.documentSymbols(params) });
+        return;
+      }
+      case 'textDocument/signatureHelp': {
+        this.send({ id, result: this.signatureHelp(params) });
         return;
       }
       default:
