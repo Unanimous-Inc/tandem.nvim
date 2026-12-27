@@ -11,6 +11,21 @@ local function with_config(fn)
   end
 end
 
+local function with_env(vars, fn)
+  local saved = {}
+  for key, value in pairs(vars) do
+    saved[key] = vim.env[key]
+    vim.env[key] = value
+  end
+  local ok, err = xpcall(fn, debug.traceback)
+  for key, _ in pairs(saved) do
+    vim.env[key] = saved[key]
+  end
+  if not ok then
+    error(err, 0)
+  end
+end
+
 h.describe('user commands', function()
   h.it('loads the plugin and defines :TandemFormat and :TandemInfo', function()
     h.equal(vim.g.loaded_tandem_nvim, true)
