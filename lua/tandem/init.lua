@@ -219,6 +219,33 @@ function M.start_lsp(buf)
   return started[buf]
 end
 
+function M.stop_lsp(buf)
+  buf = (buf == nil or buf == 0) and vim.api.nvim_get_current_buf() or buf
+  local stopped = false
+  for _, client in ipairs(compat.lsp_clients({ bufnr = buf, name = 'tdm-lsp' })) do
+    client:stop(true)
+    stopped = true
+  end
+  started[buf] = nil
+  return stopped
+end
+
+function M.restart_lsp(buf)
+  buf = (buf == nil or buf == 0) and vim.api.nvim_get_current_buf() or buf
+  if not M.config.lsp then
+    return false, 'tandem: language server is disabled (lsp = false)'
+  end
+  if not M.lsp_command() then
+    return false, 'tandem: no language server command found'
+  end
+  M.stop_lsp(buf)
+  local id, err = M.start_lsp(buf)
+  if not id then
+    return false, err
+  end
+  return id
+end
+
 local INFO_FIELDS = {
   'filetype',
   'language',
