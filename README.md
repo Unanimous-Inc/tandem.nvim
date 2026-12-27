@@ -148,7 +148,9 @@ require('tandem').setup({
 Setup is optional; the defaults are what is described above.
 `setup({ lsp = false })` stops running `tdm-lsp` clients, and
 `setup({ lsp = true })` starts them again for open Tandem buffers. If a client
-stops, the next attach starts a new one.
+stops, the next attach starts a new one. `format_on_save = false` removes the
+save hook and its augroup from open buffers, and the augroup is removed when the
+buffer is deleted.
 
 `conform.nvim` is picked up automatically when it is installed, as the formatter
 named `tandem`, so `formatters_by_ft = { tdm = { 'tandem' } }` works.
