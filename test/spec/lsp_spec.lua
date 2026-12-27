@@ -2180,6 +2180,33 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('completes keywords', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', { '' })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = uri },
+        position = { line = 0, character = 0 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local items = response.result.items
+      local fn = completion_item(items, 'fn')
+      h.ok(fn ~= nil, 'expected fn in completion items')
+      h.equal(fn.kind, 14)
+      h.equal(fn.detail, 'keyword')
+      local const = completion_item(items, 'const')
+      h.ok(const ~= nil, 'expected const in completion items')
+      h.equal(const.kind, 14)
+      local ret = completion_item(items, 'return')
+      h.ok(ret ~= nil, 'expected return in completion items')
+      h.equal(ret.kind, 14)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
