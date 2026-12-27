@@ -108,6 +108,10 @@
   `file:line:col: [warning: ]message` entries with error and warning types, and
   open the quickfix window. An unsaved buffer or missing compiler is reported
   before any job starts, and a non-zero check exit is not reported as an error.
+- `:TandemLspStart`, `:TandemLspStop` and `:TandemLspRestart` start, stop or
+  restart `tdm-lsp` for the current Tandem buffer. `start_lsp` now returns the
+  client id or an error, and `stop_lsp`/`restart_lsp` are available from the
+  module.
 
 ## v0.1.0
 
