@@ -1,0 +1,98 @@
+local h = require('test.harness')
+local helpers = require('test.helpers')
+
+h.describe('Neovim 0.9 compatibility', function()
+  h.it('health helpers use the new API when present', function()
+    local compat = require('tandem.compat')
+    local calls = {}
+    local saved = vim.health
+    vim.health = {
+      start = function(message)
+        calls[#calls + 1] = 'start:' .. message
+      end,
+      ok = function(message)
+        calls[#calls + 1] = 'ok:' .. message
+      end,
+      info = function(message)
+        calls[#calls + 1] = 'info:' .. message
+      end,
+      error = function(message)
+        calls[#calls + 1] = 'error:' .. message
+      end,
+    }
+    local ok, err = pcall(function()
+      compat.health_start('t')
+      compat.health_ok('o')
+      compat.health_info('i')
+      compat.health_error('e')
+    end)
+    vim.health = saved
+    h.ok(ok, tostring(err))
+    h.equal(calls, { 'start:t', 'ok:o', 'info:i', 'error:e' })
+  end)
+
+  h.it('health helpers fall back to report_* on Neovim 0.9', function()
+    local compat = require('tandem.compat')
+    local calls = {}
+    local saved = vim.health
+    vim.health = {
+      report_start = function(message)
+        calls[#calls + 1] = 'start:' .. message
+      end,
+      report_ok = function(message)
+        calls[#calls + 1] = 'ok:' .. message
+      end,
+      report_info = function(message)
+        calls[#calls + 1] = 'info:' .. message
+      end,
+      report_error = function(message)
+        calls[#calls + 1] = 'error:' .. message
+      end,
+    }
+    local ok, err = pcall(function()
+      compat.health_start('t')
+      compat.health_ok('o')
+      compat.health_info('i')
+      compat.health_error('e')
+    end)
+    vim.health = saved
+    h.ok(ok, tostring(err))
+    h.equal(calls, { 'start:t', 'ok:o', 'info:i', 'error:e' })
+  end)
+
+  h.it('lsp_clients falls back to get_active_clients on Neovim 0.9', function()
+    local compat = require('tandem.compat')
+    local saved_new = vim.lsp.get_clients
+    local saved_old = vim.lsp.get_active_clients
+    local seen
+    vim.lsp.get_clients = nil
+    vim.lsp.get_active_clients = function(filter)
+      seen = filter
+      return { { id = 1 } }
+    end
+    local ok, result = pcall(compat.lsp_clients, { name = 'tdm-lsp' })
+    vim.lsp.get_clients = saved_new
+    vim.lsp.get_active_clients = saved_old
+    h.ok(ok, tostring(result))
+    h.equal(result, { { id = 1 } })
+    h.equal(seen, { name = 'tdm-lsp' })
+  end)
+
+  h.it('fs_root falls back to walking parents on Neovim 0.9', function()
+    local compat = require('tandem.compat')
+    helpers.with_tempdir(function(dir)
+      vim.fn.mkdir(dir .. '/project/.git', 'p')
+      local path = helpers.write(dir .. '/project/src/app.tdm', { 'fn main(): void {}' })
+      local buf = vim.api.nvim_create_buf(false, true)
+      vim.api.nvim_buf_set_name(buf, path)
+      local saved = vim.fs.root
+      vim.fs.root = nil
+      local ok, root = pcall(compat.fs_root, buf, { '.git', 'package.tdm' })
+      vim.fs.root = saved
+      h.ok(ok, tostring(root))
+      h.equal(root, dir .. '/project')
+    end)
+  end)
+end)
+
+h.run()
