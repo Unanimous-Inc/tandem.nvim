@@ -67,6 +67,70 @@ h.describe('scripts/test.fish', function()
     end)
   end)
 
+  h.it('builds the parser with the grammar external scanner', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local grammar = dir .. '/grammar'
+      vim.fn.mkdir(grammar .. '/src', 'p')
+      helpers.write(grammar .. '/src/parser.c', 'int tandem_dummy(void) { return 0; }\n')
+      helpers.write(grammar .. '/src/scanner.c', 'int tandem_dummy_scanner(void) { return 0; }\n')
+      local log = dir .. '/gcc-args'
+      local bin = fake_tool_bin(
+        dir,
+        'gcc',
+        '#!/bin/sh\nprintf \'%s\\n\' "$@" > ' .. log .. '\nout=\nwhile [ $# -gt 0 ]; do\n  if [ "$1" = "-o" ]; then out="$2"; shift 2; else shift; fi\ndone\n[ -n "$out" ] || exit 1\n: > "$out"\n'
+      )
+      local result = vim.system({ vim.fn.exepath('fish'), copy .. '/scripts/test.fish', 'no-such-spec' }, {
+        env = { PATH = bin, TANDEM_TREESITTER = grammar },
+        text = true,
+      }):wait()
+      h.equal(result.code, 2)
+      h.contains(result.stdout, 'building parser/tandem.so')
+      local args = helpers.read(log)
+      h.contains(args, grammar .. '/src/parser.c')
+      h.contains(args, grammar .. '/src/scanner.c')
+    end)
+  end)
+
+  h.it('fails the suite when the query copies drift from the grammar', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local grammar = dir .. '/grammar'
+      for _, name in ipairs({ 'highlights', 'folds', 'injections' }) do
+        helpers.write(grammar .. '/queries/' .. name .. '.scm', '; a query the plugin does not carry\n')
+      end
+      local result = vim.system({ vim.fn.exepath('fish'), copy .. '/scripts/test.fish', 'filetype' }, {
+        env = { TANDEM_TREESITTER = grammar },
+        text = true,
+      }):wait()
+      h.equal(result.code, 1)
+      h.contains(result.stderr, 'query copies differ')
+      h.contains(result.stderr, 'scripts/sync-queries.fish')
+      h.ok(not result.stdout:find('filetype_spec.lua', 1, true), 'no spec should run while the copies are out of date')
+    end)
+  end)
+
+  h.it('runs the suite when the query copies match the grammar', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local grammar = dir .. '/grammar'
+      helpers.write(copy .. '/parser/tandem.so', 'dummy parser')
+      for _, name in ipairs({ 'highlights', 'folds', 'injections' }) do
+        local source = helpers.read(copy .. '/queries/tandem/' .. name .. '.scm')
+        helpers.write(grammar .. '/queries/' .. name .. '.scm', source)
+      end
+      local result = vim.system({ vim.fn.exepath('fish'), copy .. '/scripts/test.fish', 'filetype' }, {
+        env = { TANDEM_TREESITTER = grammar },
+        text = true,
+      }):wait()
+      h.ok(
+        not result.stderr:find('query copies differ', 1, true),
+        'the drift guard refused a copy that matches the grammar: ' .. tostring(result.stderr)
+      )
+      h.contains(result.stdout, '== ')
+    end)
+  end)
+
   h.it('reports a parser build failure', function()
     helpers.with_tempdir(function(dir)
       local copy = copy_repo(dir)
