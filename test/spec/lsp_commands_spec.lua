@@ -169,6 +169,19 @@ h.describe('tandem lsp commands', function()
       end)
     end)
   end)
+
+  h.it('reports an unnamed buffer in start_lsp', function()
+    with_lsp_config(function()
+      local tandem = require('tandem')
+      tandem.config.lsp = true
+      tandem.config.lsp_command = { NODE, root .. '/bin/tdm-lsp.mjs' }
+      local buf = vim.api.nvim_create_buf(true, false)
+      local id, err = tandem.start_lsp(buf)
+      vim.api.nvim_buf_delete(buf, { force = true })
+      h.equal(id, nil)
+      h.contains(err, 'file name')
+    end)
+  end)
 end)
 
 h.run()
