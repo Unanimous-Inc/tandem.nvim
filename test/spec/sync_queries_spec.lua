@@ -145,6 +145,28 @@ h.describe('scripts/sync-queries.fish', function()
     end)
   end)
 
+  h.it('--check reports up to date and out of date without writing', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local grammar = make_treesitter(dir)
+      h.equal(run(copy, { '--treesitter', grammar }, dir).code, 0)
+      local up_to_date = run(copy, { '--treesitter', grammar, '--check' }, dir)
+      h.equal(up_to_date.code, 0, 'check failed: ' .. tostring(up_to_date.stderr))
+      h.contains(up_to_date.stdout, 'up to date')
+      local before = helpers.read(destination(copy, 'highlights'))
+      helpers.write(grammar .. '/queries/highlights.scm', {
+        '; changed highlights',
+        '(bar) @baz',
+      })
+      local out_of_date = run(copy, { '--treesitter', grammar, '--check' }, dir)
+      h.equal(out_of_date.code, 1)
+      h.contains(out_of_date.stderr, 'out of date')
+      h.equal(helpers.read(destination(copy, 'highlights')), before, '--check wrote the file')
+      h.equal(run(copy, { '--treesitter', grammar }, dir).code, 0)
+      h.equal(run(copy, { '--treesitter', grammar, '--check' }, dir).code, 0)
+    end)
+  end)
+
   h.it('uses TANDEM_TREESITTER when no flag is given', function()
     helpers.with_tempdir(function(dir)
       local copy = copy_repo(dir)

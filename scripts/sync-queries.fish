@@ -8,16 +8,22 @@
 # written, so running this twice produces the same file and a source that
 # already carries the header does not end up with two.
 #
-# Usage: scripts/sync-queries.fish [--treesitter PATH]
+# Usage: scripts/sync-queries.fish [--treesitter PATH] [--check]
+#
+# --treesitter PATH  the tandem-treesitter checkout (default: ../tandem-treesitter)
+# --check            write nothing; exit 1 if any copy is out of date
 
 set -l here (realpath (dirname (status filename)))
 set -l root (realpath $here/..)
 set -l treesitter
+set -l check 0
 
 for i in (seq (count $argv))
     switch $argv[$i]
         case --treesitter
             set treesitter (realpath $argv[(math $i + 1)])
+        case --check
+            set check 1
     end
 end
 if test -z "$treesitter"
@@ -41,14 +47,28 @@ for name in $names
     end
 end
 
-mkdir -p $root/queries/tandem
-for name in highlights folds injections
+set -l status_code 0
+for name in $names
     set -l source $treesitter/queries/$name.scm
     set -l destination $root/queries/tandem/$name.scm
-    printf '; Copied from Unanimous-Inc/tandem-treesitter queries/%s.scm.\n; Edit it there and re-run scripts/sync-queries.fish; this copy is what Neovim loads.\n' $name >$destination
+    set -l tmp (mktemp)
+    printf '; Copied from Unanimous-Inc/tandem-treesitter queries/%s.scm.\n; Edit it there and re-run scripts/sync-queries.fish; this copy is what Neovim loads.\n' $name >$tmp
     sed -e '/^; Copied verbatim from Unanimous-Inc\/tandem-treesitter queries\//d' \
         -e '/^; Copied from Unanimous-Inc\/tandem-treesitter queries\//d' \
         -e '/^; Edit it there and re-run scripts\/sync-queries.fish/d' \
-        $source >>$destination
-    echo "synced $destination"
+        $source >>$tmp
+    if test $check -eq 1
+        if test -f $destination; and cmp -s $tmp $destination
+            echo "$destination: up to date"
+        else
+            echo "$destination: out of date" >&2
+            set status_code 1
+        end
+        rm -f $tmp
+    else
+        mkdir -p $root/queries/tandem
+        mv $tmp $destination
+        echo "synced $destination"
+    end
 end
+exit $status_code
