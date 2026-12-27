@@ -147,14 +147,16 @@ Building the compiler is one line in the tandem repo: `make`.
 require('tandem').setup({
   format_on_save = false,   -- true adds a BufWritePre hook for Tandem buffers
   lsp = true,               -- start tdm-lsp when a Tandem file opens
-  formatter = nil,          -- e.g. { 'tdm-fmt' }, or a full path
-  lsp_command = nil,        -- e.g. { 'node', '/path/to/bin/tdm-lsp.mjs' }
+  formatter = nil,          -- e.g. { 'tdm-fmt' }, or a full path string
+  lsp_command = nil,        -- e.g. { 'node', '/path/to/bin/tdm-lsp.mjs' }, or a full path string
   compiler = nil,           -- the tandem binary, if it is somewhere unusual
 })
 ```
 
-Setup is optional; the defaults are what is described above.
-`setup({ lsp = false })` stops running `tdm-lsp` clients, and
+Setup is optional; the defaults are what is described above. `formatter` and
+`lsp_command` accept either a command list or a single executable path string;
+an empty string is treated as unset. `setup({ lsp = false })` stops running
+`tdm-lsp` clients, and
 `setup({ lsp = true })` starts them again for open Tandem buffers. If a client
 stops, the next attach starts a new one. `format_on_save = false` removes the
 save hook and its augroup from open buffers, and the augroup is removed when the
