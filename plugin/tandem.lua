@@ -26,3 +26,17 @@ end, { desc = 'Format the buffer or range with tandem fmt', range = true })
 vim.api.nvim_create_user_command('TandemInfo', function()
   print(tandem.info_string(0))
 end, { desc = 'Report the Tandem features active in this buffer' })
+
+local function create_job_command(name, fn, desc)
+  vim.api.nvim_create_user_command(name, function(opts)
+    local job, err = fn(0, opts.fargs)
+    if not job then
+      vim.notify(err, vim.log.levels.ERROR)
+      return
+    end
+    vim.cmd('copen')
+  end, { nargs = '*', desc = desc })
+end
+
+create_job_command('TandemRun', tandem.run, 'Run the current Tandem file with tandem run')
+create_job_command('TandemTest', tandem.test, 'Run the Tandem test suite with tandem test')
