@@ -44,22 +44,20 @@ h.describe('scripts/probe.lua', function()
       vim.fn.mkdir(bin, 'p')
       local linked = vim.system({ 'ln', '-sf', root .. '/bin/tdm-lsp.mjs', bin .. '/tdm-lsp' }, { text = true }):wait()
       h.equal(linked.code, 0, 'could not link tdm-lsp: ' .. tostring(linked.stderr))
-      local result = vim
-        .system({
-          'env',
-          'PATH=' .. bin .. ':' .. vim.env.PATH,
-          'fish',
-          root .. '/scripts/verify.fish',
-          path,
-          '--clean',
-        }, { text = true })
-        :wait()
-      h.equal(result.code, 0, 'verify.fish failed: ' .. tostring(result.stderr))
-      h.contains(result.stdout, 'lsp caps:      ')
-      h.contains(result.stdout, 'hoverProvider')
-      h.contains(result.stdout, 'definitionProvider')
-      h.contains(result.stdout, 'referencesProvider')
-      h.contains(result.stdout, 'documentSymbolProvider')
+      local output = vim.fn.system({
+        'env',
+        'PATH=' .. bin .. ':' .. vim.env.PATH,
+        'fish',
+        root .. '/scripts/verify.fish',
+        path,
+        '--clean',
+      })
+      h.equal(vim.v.shell_error, 0, 'verify.fish failed: ' .. tostring(output))
+      h.contains(output, 'lsp caps:      ')
+      h.contains(output, 'hoverProvider')
+      h.contains(output, 'definitionProvider')
+      h.contains(output, 'referencesProvider')
+      h.contains(output, 'documentSymbolProvider')
     end)
   end)
 end)
