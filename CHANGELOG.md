@@ -67,6 +67,9 @@
   as a missing `--treesitter` value, fails when `--treesitter` names a missing
   directory instead of falling back, and fails when it cannot create a temp
   file.
+- `scripts/test.fish` tries `cc`, `gcc` and `clang` when building the parser,
+  reports a build failure, matches the filter literally, prints usage for
+  `--help`, and rejects unknown options and extra arguments.
 
 ## v0.1.0
 
