@@ -35,7 +35,8 @@ and `tdm-lsp` into `~/.local/bin`) and one `cc`.
 It puts the plugin where Neovim reads `runtimepath` (`$XDG_DATA_HOME/nvim/site`
 by default), builds `parser/tandem.so` from the grammar with `cc`, and links
 `bin/tdm-fmt` and `bin/tdm-lsp.mjs` into `~/.local/bin`. It refuses to report
-success without a parser.
+success without a parser. Paths passed to the scripts are resolved from the
+directory you run them in.
 
 ### Option 2 — your plugin manager
 
