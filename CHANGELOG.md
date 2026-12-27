@@ -36,6 +36,12 @@
 - the plugin uses the Neovim 0.9 health, LSP and fs APIs when the newer ones
   are absent, so the README's 0.9 minimum holds; `:checkhealth tandem` now also
   checks the injections query.
+- `tdm-lsp` no longer exits on a missing file, a malformed `file://` URI or a
+  malformed request: formatting returns no edit, a bad request gets a JSON-RPC
+  error, and the server keeps running. Formatting uses a private scratch
+  directory, and compiler discovery skips non-executable candidates and checks
+  the `~/.capy` and `~/tandem` checkouts. `compiler_path()` now honors
+  `$TANDEM_BIN` and the same checkouts, matching the README.
 
 ## v0.1.0
 

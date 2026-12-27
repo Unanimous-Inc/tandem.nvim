@@ -32,6 +32,25 @@ import { fileURLToPath } from 'node:url';
 const DIAGNOSTIC_LINE =
   /^(?<file>.*?):(?<line>\d+):(?<col>\d+): (?:(?<severity>warning): )?(?<message>.*?)(?: \[(?<code>[^\]]+)\])?$/;
 
+function filePath(uri) {
+  if (typeof uri !== 'string' || !uri.startsWith('file:')) return null;
+  try {
+    return fileURLToPath(uri);
+  } catch {
+    return null;
+  }
+}
+
+function isExecutableFile(file) {
+  try {
+    if (!fs.statSync(file).isFile()) return false;
+    fs.accessSync(file, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function resolveTandem() {
   if (process.env.TANDEM_BIN) return process.env.TANDEM_BIN;
   const found = spawnSync('sh', ['-c', 'command -v tandem'], { encoding: 'utf8' });
@@ -40,10 +59,11 @@ function resolveTandem() {
   const candidates = [
     path.join(home, 'projects/tandem/bin/tandem'),
     path.join(home, 'Projects/tandem/bin/tandem'),
+    path.join(home, '.capy/projects/tandem/tandem/bin/tandem'),
     path.join(home, 'tandem/bin/tandem'),
   ];
   for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) return candidate;
+    if (isExecutableFile(candidate)) return candidate;
   }
   return 'tandem';
 }
@@ -117,7 +137,17 @@ class Server {
       } catch {
         continue;
       }
-      this.handle(message);
+      try {
+        this.handle(message);
+      } catch (error) {
+        const id = message && typeof message === 'object' ? message.id : undefined;
+        const detail = error instanceof Error ? error.message : String(error);
+        if (id !== undefined) {
+          this.send({ id, error: { code: -32603, message: detail } });
+        } else {
+          process.stderr.write(`tdm-lsp: ${detail}\n`);
+        }
+      }
     }
   }
 
@@ -191,8 +221,8 @@ class Server {
   }
 
   publish(uri) {
-    if (!uri.startsWith('file:')) return;
-    const file = fileURLToPath(uri);
+    const file = filePath(uri);
+    if (!file) return;
     const cwd = path.dirname(file);
     const base = path.basename(file);
     const diagnostics = [];
@@ -204,14 +234,21 @@ class Server {
   }
 
   format(uri) {
-    if (!uri.startsWith('file:')) return null;
-    const file = fileURLToPath(uri);
+    const file = filePath(uri);
+    if (!file) return null;
     const document = this.documents.get(uri);
-    const text = document ? document.text : fs.readFileSync(file, 'utf8');
-    const scratch = path.join(os.tmpdir(), `tdm-lsp-${process.pid}-${path.basename(file)}`);
+    let text;
     try {
+      text = document && typeof document.text === 'string' ? document.text : fs.readFileSync(file, 'utf8');
+    } catch {
+      return null;
+    }
+    let scratchDir;
+    try {
+      scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tdm-lsp-'));
+      const scratch = path.join(scratchDir, path.basename(file));
       fs.writeFileSync(scratch, text);
-      const formatted = run(['fmt', scratch], os.tmpdir());
+      const formatted = run(['fmt', scratch], scratchDir);
       if (formatted.status !== 0) return null;
       const result = fs.readFileSync(scratch, 'utf8');
       if (result === text) return null;
@@ -228,10 +265,12 @@ class Server {
     } catch {
       return null;
     } finally {
-      try {
-        fs.unlinkSync(scratch);
-      } catch {
-        /* the scratch file is gone already */
+      if (scratchDir) {
+        try {
+          fs.rmSync(scratchDir, { recursive: true, force: true });
+        } catch {
+          /* the scratch directory is gone already */
+        }
       }
     }
   }
