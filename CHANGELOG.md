@@ -50,6 +50,9 @@
   missing `--treesitter` or `--data-dir` value, and fails when `--treesitter`
   names a directory that does not exist instead of falling back to the default
   checkout.
+- `bin/tdm-fmt` reports a missing or non-executable compiler and a scratch file
+  it cannot create, exits with the compiler's status, and removes the scratch
+  file on success and failure.
 
 ## v0.1.0
 
