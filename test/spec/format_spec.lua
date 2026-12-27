@@ -69,6 +69,69 @@ h.describe('formatter discovery', function()
       h.equal(tandem.formatter_command_string(), 'my-fmt --check')
     end)
   end)
+
+  h.it('accepts a formatter path string from setup()', function()
+    with_config(function()
+      local tandem = require('tandem')
+      tandem.config.formatter = '/opt/tandem/bin/tdm-fmt'
+      h.equal(tandem.formatter_command(), { '/opt/tandem/bin/tdm-fmt' })
+    end)
+  end)
+
+  h.it('reports a formatter path string as coming from setup()', function()
+    with_config(function()
+      local tandem = require('tandem')
+      tandem.config.formatter = '/opt/tandem/bin/tdm-fmt'
+      h.equal(tandem.formatter_source(), 'from setup()')
+    end)
+  end)
+
+  h.it('formats a formatter path string as a command line', function()
+    with_config(function()
+      local tandem = require('tandem')
+      tandem.config.formatter = '/opt/tandem/bin/tdm-fmt'
+      h.equal(tandem.formatter_command_string(), '/opt/tandem/bin/tdm-fmt')
+    end)
+  end)
+
+  h.it('treats an empty formatter string as unset', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        tandem.config.formatter = ''
+        vim.env.TANDEM_FMT = nil
+        vim.env.PATH = dir
+        h.equal(tandem.formatter_command(), { root .. '/bin/tdm-fmt' })
+        h.equal(tandem.formatter_source(), 'bundled with the plugin')
+      end)
+    end)
+  end)
+end)
+
+h.describe('conform registration', function()
+  h.it('registers a formatter path string with conform', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local formatter = helpers.executable(dir .. '/fmt', '#!/bin/sh\ncat\n')
+        tandem.config.lsp = false
+        tandem.config.formatter = formatter
+        local saved = package.loaded.conform
+        package.loaded.conform = { formatters = {} }
+        local path = helpers.write(dir .. '/sample.tdm', { 'fn main(): void {}' })
+        local ok, err = pcall(helpers.open, path)
+        local registered = package.loaded.conform.formatters.tandem
+        package.loaded.conform = saved
+        if not ok then
+          error(err, 0)
+        end
+        h.ok(registered ~= nil, 'expected conform.formatters.tandem')
+        h.equal(registered.command, formatter)
+        h.equal(registered.args, {})
+        h.equal(registered.stdin, true)
+      end)
+    end)
+  end)
 end)
 
 h.describe('format_buffer', function()
@@ -87,6 +150,23 @@ h.describe('format_buffer', function()
         h.equal(tandem.format_buffer(buf), true)
         h.equal(helpers.lines(buf), { 'fn main(): void {', '  return;', '}' })
         h.equal(vim.api.nvim_win_get_cursor(0), { 1, 4 })
+      end)
+    end)
+  end)
+
+  h.it('formats with a formatter path string from setup()', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local formatter = helpers.executable(
+          dir .. '/fmt',
+          '#!/bin/sh\ncat >/dev/null\nprintf "const x: number = 1;\\n"\n'
+        )
+        tandem.config.formatter = formatter
+        local path = helpers.write(dir .. '/sample.tdm', { 'const   x:number=1;' })
+        local buf = helpers.open(path)
+        h.equal(tandem.format_buffer(buf), true)
+        h.equal(helpers.lines(buf), { 'const x: number = 1;' })
       end)
     end)
   end)

@@ -26,10 +26,10 @@ M.config = {
   format_on_save = false,
   -- Start tdm-lsp when a Tandem file is opened.
   lsp = true,
-  -- Formatter command, as a list. Default: tdm-fmt on $PATH, else this plugin's
-  -- own copy.
+  -- Formatter command, as a list or a path string. Default: tdm-fmt on $PATH,
+  -- else this plugin's own copy.
   formatter = nil,
-  -- Language server command, as a list.
+  -- Language server command, as a list or a path string.
   lsp_command = nil,
   -- The tandem compiler itself, if it is somewhere unusual.
   compiler = nil,
@@ -50,6 +50,19 @@ local function first_executable(candidates)
       return candidate
     end
   end
+end
+
+local function command_list(value)
+  if type(value) == 'string' then
+    if value == '' then
+      return nil
+    end
+    return { value }
+  end
+  if type(value) == 'table' then
+    return value
+  end
+  return nil
 end
 
 -- The compiler binary, without running it.
@@ -76,8 +89,9 @@ function M.compiler_path()
 end
 
 function M.formatter_command()
-  if M.config.formatter then
-    return M.config.formatter
+  local configured = command_list(M.config.formatter)
+  if configured then
+    return configured
   end
   if vim.env.TANDEM_FMT and vim.env.TANDEM_FMT ~= '' then
     return { vim.env.TANDEM_FMT }
@@ -90,7 +104,7 @@ end
 
 -- Where that formatter came from, for :checkhealth.
 function M.formatter_source()
-  if M.config.formatter then
+  if command_list(M.config.formatter) then
     return 'from setup()'
   end
   if vim.env.TANDEM_FMT and vim.env.TANDEM_FMT ~= '' then
@@ -107,8 +121,9 @@ function M.formatter_command_string()
 end
 
 function M.lsp_command()
-  if M.config.lsp_command then
-    return M.config.lsp_command
+  local configured = command_list(M.config.lsp_command)
+  if configured then
+    return configured
   end
   if executable('tdm-lsp') then
     return { 'tdm-lsp' }

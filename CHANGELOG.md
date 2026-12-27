@@ -92,6 +92,10 @@
   project test suite with `tandem test`, stream stdout/stderr into the
   quickfix list, parse `file:line:col: message` entries, and report an unsaved
   buffer or missing compiler before starting.
+- `setup({ formatter = ... })` and `setup({ lsp_command = ... })` accept a
+  single executable path string as well as a command list; an empty string is
+  treated as unset. Previously a formatter path string made `:TandemFormat`
+  report `formatter not executable` and `formatter_command_string()` raise.
 
 ## v0.1.0
 

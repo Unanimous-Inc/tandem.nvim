@@ -114,6 +114,22 @@ h.describe(':checkhealth tandem', function()
     end)
   end)
 
+  h.it('accepts string formatter and lsp commands from setup()', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local compiler, formatter = fake_tools(dir)
+        local tandem = require('tandem')
+        tandem.config.compiler = compiler
+        tandem.config.formatter = formatter
+        tandem.config.lsp_command = 'node'
+        local calls = capture_health()
+        h.ok(find(calls, 'ok', 'formatter: ' .. formatter), 'expected the formatter line to be ok')
+        h.ok(find(calls, 'ok', 'tdm-lsp: node'), 'expected the language server line to be ok')
+        h.equal(find(calls, 'error', ''), nil, 'no line should be an error')
+      end)
+    end)
+  end)
+
   h.it('names the fix when the formatter is not executable', function()
     with_config(function()
       helpers.with_tempdir(function(dir)
