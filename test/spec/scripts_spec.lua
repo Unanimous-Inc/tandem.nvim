@@ -82,6 +82,20 @@ h.describe('scripts/test.fish', function()
       h.contains(result.stderr, 'parser build failed')
     end)
   end)
+
+  h.it('matches the filter literally', function()
+    helpers.with_tempdir(function(dir)
+      local result = vim
+        .system({ vim.fn.exepath('fish'), root .. '/scripts/test.fish', '[' }, { cwd = dir, text = true })
+        :wait()
+      h.equal(result.code, 2)
+      h.contains(result.stderr, "no spec matches '['")
+      h.ok(
+        not result.stderr:find('Regular expression compile error', 1, true),
+        'filter was treated as a regex: ' .. tostring(result.stderr)
+      )
+    end)
+  end)
 end)
 
 h.run()
