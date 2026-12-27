@@ -202,6 +202,58 @@ function M.start_lsp(buf)
   }, { bufnr = buf })
 end
 
+local INFO_FIELDS = {
+  'filetype',
+  'language',
+  'parser',
+  'lsp',
+  'lsp_command',
+  'formatter',
+  'formatter_source',
+  'compiler',
+}
+
+-- What :TandemInfo reports, as a table so tests and callers can read one field
+-- without parsing the printed line.
+function M.info(buf)
+  buf = (buf == nil or buf == 0) and vim.api.nvim_get_current_buf() or buf
+  local parser_ok = pcall(vim.treesitter.get_parser, buf, 'tandem')
+  local clients = compat.lsp_clients({ bufnr = buf, name = 'tdm-lsp' })
+  local lsp_command = M.lsp_command()
+  local lsp_state
+  local lsp_command_text
+  if not M.config.lsp then
+    lsp_state = 'off'
+    lsp_command_text = 'off'
+  elseif not lsp_command then
+    lsp_state = 'missing'
+    lsp_command_text = 'missing'
+  else
+    lsp_state = #clients > 0 and 'running' or 'not started'
+    lsp_command_text = table.concat(lsp_command, ' ')
+  end
+  local compiler = M.compiler_path()
+  return {
+    filetype = vim.bo[buf].filetype,
+    language = 'tandem',
+    parser = parser_ok and 'active' or 'missing',
+    lsp = lsp_state,
+    lsp_command = lsp_command_text,
+    formatter = M.formatter_command_string(),
+    formatter_source = M.formatter_source(),
+    compiler = (compiler and compiler ~= '') and compiler or 'missing',
+  }
+end
+
+function M.info_string(buf)
+  local info = M.info(buf)
+  local parts = {}
+  for _, key in ipairs(INFO_FIELDS) do
+    parts[#parts + 1] = key .. '=' .. tostring(info[key])
+  end
+  return table.concat(parts, ' ')
+end
+
 -- Conform.nvim reads its formatters from a table; this adds Tandem to it when
 -- conform is installed, so `formatters_by_ft = { tdm = { 'tandem' } }` works
 -- without the user writing a formatter function.
