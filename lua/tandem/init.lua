@@ -129,7 +129,11 @@ function M.format_buffer(buf, first, last)
     return false
   end
   local lines = vim.api.nvim_buf_get_lines(buf, first - 1, last, false)
-  local output = vim.fn.systemlist(command, lines)
+  local ok, output = pcall(vim.fn.systemlist, command, lines)
+  if not ok then
+    vim.notify('tandem: formatter failed: ' .. tostring(output), vim.log.levels.ERROR)
+    return false
+  end
   if vim.v.shell_error ~= 0 then
     vim.notify('tdm-fmt exited ' .. vim.v.shell_error, vim.log.levels.ERROR)
     return false
