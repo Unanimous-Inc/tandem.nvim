@@ -1307,6 +1307,33 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('answers signature help for a function with no parameters', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn greet(): void {',
+        '  return;',
+        '}',
+        'fn main(): void {',
+        '  greet();',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/signatureHelp', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 4, character = 8 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'signatureHelp request failed: ' .. vim.inspect(response))
+      local help = response.result
+      h.ok(help ~= nil, 'signature help returned nil for a no-argument call')
+      h.equal(help.signatures[1].label, 'fn greet(): void')
+      h.equal(#help.signatures[1].parameters, 0)
+      h.equal(help.activeParameter, 0)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
