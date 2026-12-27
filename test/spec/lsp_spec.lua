@@ -1395,6 +1395,30 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('skips an inlay hint when the argument is already the parameter name', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number { return a + b; }',
+        'const a = 1;',
+        'const value = add(a, 2);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/inlayHint', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        range = { start = { line = 0, character = 0 }, ['end'] = { line = 100, character = 0 } },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'inlayHint request failed: ' .. vim.inspect(response))
+      local hints = response.result
+      h.equal(#hints, 1, 'expected only the second parameter hint, got ' .. vim.inspect(hints))
+      h.equal(hints[1].position.line, 2)
+      h.equal(hints[1].position.character, 21)
+      h.equal(hints[1].label, 'b:')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
