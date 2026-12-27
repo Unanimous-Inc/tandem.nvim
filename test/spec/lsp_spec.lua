@@ -2413,6 +2413,29 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('returns a link without a target for a missing import', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { x } from "./missing.tdm";',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentLink', {
+        textDocument = { uri = uri },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentLink request failed: ' .. vim.inspect(response))
+      local links = response.result
+      h.equal(#links, 1, 'expected one link for the import, got ' .. vim.inspect(links))
+      h.equal(links[1].range.start.character, 18)
+      h.equal(links[1].range['end'].character, 33)
+      h.equal(links[1].target, nil)
+      h.contains(links[1].tooltip, './missing.tdm')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
