@@ -36,6 +36,21 @@ h.describe('tandem.statusline', function()
       h.equal(require('tandem').statusline(), '')
     end)
   end)
+
+  h.it('reports tdm and fmt for a Tandem buffer with an executable formatter', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler, formatter = fake_tools(dir)
+        tandem.config.lsp = false
+        tandem.config.compiler = compiler
+        tandem.config.formatter = { formatter }
+        local path = helpers.write(dir .. '/sample.tdm', { 'fn main(): void {}' })
+        helpers.open(path)
+        h.equal(tandem.statusline(), 'tdm fmt')
+      end)
+    end)
+  end)
 end)
 
 h.run()
