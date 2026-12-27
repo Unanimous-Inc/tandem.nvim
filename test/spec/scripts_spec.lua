@@ -102,6 +102,12 @@ h.describe('scripts/test.fish', function()
     h.equal(result.code, 0)
     h.contains(result.stdout, 'usage: scripts/test.fish')
   end)
+
+  h.it('rejects an unknown option', function()
+    local result = vim.system({ vim.fn.exepath('fish'), root .. '/scripts/test.fish', '--bogus' }, { text = true }):wait()
+    h.equal(result.code, 2)
+    h.contains(result.stderr, 'unknown option: --bogus')
+  end)
 end)
 
 h.run()
