@@ -63,7 +63,7 @@ function M.check()
   elseif parser_file then
     report(
       false,
-      'parser found but failed to load',
+      'parser found but failed to load: ' .. tostring(parser_err),
       'rebuild the parser with scripts/install.fish; it may be built for another Neovim ABI'
     )
   else
