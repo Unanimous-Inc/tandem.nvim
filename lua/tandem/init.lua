@@ -195,26 +195,28 @@ end
 local started = {}
 
 function M.start_lsp(buf)
+  buf = (buf == nil or buf == 0) and vim.api.nvim_get_current_buf() or buf
   if not M.config.lsp then
-    return
+    return nil, 'tandem: language server is disabled (lsp = false)'
   end
   local existing = started[buf]
   if existing and vim.lsp.get_client_by_id(existing) then
-    return
+    return existing
   end
   local command = M.lsp_command()
   if not command then
-    return
+    return nil, 'tandem: no language server command found'
   end
   local name = vim.api.nvim_buf_get_name(buf)
   if name == '' then
-    return
+    return nil, 'tandem: buffer has no file name'
   end
   started[buf] = vim.lsp.start({
     name = 'tdm-lsp',
     cmd = command,
     root_dir = compat.fs_root(buf, { '.git', 'package.tdm' }) or vim.fs.dirname(name),
   }, { bufnr = buf })
+  return started[buf]
 end
 
 local INFO_FIELDS = {
