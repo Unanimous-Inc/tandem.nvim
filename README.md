@@ -12,7 +12,7 @@ semicolons and types.
 ![status](https://img.shields.io/badge/status-v0.1.0-blue)
 
 **Docs status:** documents the plugin against Tandem 4.13.0 and
-tandem-treesitter, checked at `46e9aff`.
+tandem-treesitter at `6f6f509`, checked at `1019a4e`.
 
 ## Install
 
@@ -92,8 +92,8 @@ queries and starts tree-sitter itself.
 | | |
 |---|---|
 | Filetype | `tdm`, from the extension, bridged to the tree-sitter language `tandem` |
-| Highlighting | keywords, types, functions, properties, literals, operators, builtins |
-| Folding | `foldmethod=expr` over blocks, literals, argument and parameter lists |
+| Highlighting | keywords, types, functions, properties, literals, operators, builtins, `extern`/`unsafe`, `kind`/`is`, qualified types and accessors |
+| Folding | `foldmethod=expr` over blocks, literals, argument and parameter lists, object/array patterns, and interface/extern parameter lists |
 | Indent | bracket depth over blocks, parens and literals, matching `tandem fmt` for `} else {`, switch case bodies and arrow blocks; strings, templates, regexes and comments are skipped; two spaces |
 | Comments | `// %s`; `/* */` for blocks |
 | Formatting | `gq`, `:TandemFormat` (with an optional range), and `format_on_save` when you ask for it |
