@@ -115,6 +115,10 @@ end
 -- through `tdm-fmt`, which is `tandem fmt` over stdin/stdout.
 function M.format_buffer(buf, first, last)
   buf = (buf == nil or buf == 0) and vim.api.nvim_get_current_buf() or buf
+  if not vim.bo[buf].modifiable then
+    vim.notify('tandem: buffer is not modifiable', vim.log.levels.ERROR)
+    return false
+  end
   local total = vim.api.nvim_buf_line_count(buf)
   first = math.max(1, math.min(first or 1, total))
   last = math.max(first, math.min(last or total, total))
