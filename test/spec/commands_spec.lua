@@ -125,6 +125,26 @@ h.describe('user commands', function()
       end)
     end)
   end)
+
+  h.it('tandem.info() returns the fields and info_string formats them', function()
+    with_config(function()
+      local tandem = require('tandem')
+      tandem.config.lsp = false
+      tandem.config.compiler = '/opt/tandem'
+      tandem.config.formatter = { 'my-fmt' }
+      local info = tandem.info()
+      h.equal(info.filetype, vim.bo.filetype)
+      h.equal(info.language, 'tandem')
+      h.equal(info.lsp, 'off')
+      h.equal(info.lsp_command, 'off')
+      h.equal(info.formatter, 'my-fmt')
+      h.equal(info.formatter_source, 'from setup()')
+      h.equal(info.compiler, '/opt/tandem')
+      local text = tandem.info_string()
+      h.contains(text, 'compiler=/opt/tandem')
+      h.contains(text, 'formatter_source=from setup()')
+    end)
+  end)
 end)
 
 h.run()
