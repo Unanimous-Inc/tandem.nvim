@@ -23,7 +23,7 @@ while test $i -le (count $argv)
     set -l arg $argv[$i]
     switch $arg
         case --treesitter
-            if test $i -ge (count $argv)
+            if test $i -ge (count $argv); or string match -q -- '-*' $argv[(math $i + 1)]
                 echo "sync-queries: --treesitter needs a path" >&2
                 exit 2
             end
