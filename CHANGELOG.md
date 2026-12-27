@@ -33,6 +33,9 @@
   `install.fish` lets `--treesitter` win over `$TANDEM_TREESITTER`, fails when
   `--treesitter` or `--data-dir` has no value, and names a missing grammar
   checkout; `verify.fish` fails clearly when the file does not exist.
+- the plugin uses the Neovim 0.9 health, LSP and fs APIs when the newer ones
+  are absent, so the README's 0.9 minimum holds; `:checkhealth tandem` now also
+  checks the injections query.
 
 ## v0.1.0
 
