@@ -51,9 +51,10 @@ if test -z "$resolved"; or not test -f "$resolved"
 end
 set file $resolved
 
+set -lx TANDEM_VERIFY_ROOT $root
 if test $clean -eq 1
-    nvim --headless -n -i NONE --clean --cmd "set runtimepath+=$root" $file -c "source $root/scripts/probe.lua"
+    nvim --headless -n -i NONE --clean --cmd "lua vim.opt.runtimepath:append(vim.env.TANDEM_VERIFY_ROOT)" $file -c "lua dofile(vim.env.TANDEM_VERIFY_ROOT .. '/scripts/probe.lua')"
 else
-    nvim --headless -n -i NONE $file -c "source $root/scripts/probe.lua"
+    nvim --headless -n -i NONE $file -c "lua dofile(vim.env.TANDEM_VERIFY_ROOT .. '/scripts/probe.lua')"
 end
 exit $status
