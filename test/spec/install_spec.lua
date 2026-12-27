@@ -274,6 +274,30 @@ h.describe('scripts/install.fish', function()
       h.ok(vim.uv.fs_stat(dir .. '/data') == nil, 'expected no install to happen')
     end)
   end)
+
+  h.it('replaces a previous link install when --copy is given', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local data = dir .. '/data'
+      local linked = install(copy, data)
+      h.equal(linked.code, 0, 'link install failed: ' .. tostring(linked.stderr))
+      local copied = install(copy, data, { '--copy' })
+      h.equal(copied.code, 0, 'copy install failed: ' .. tostring(copied.stderr))
+      h.equal(copied.stderr, '')
+      for _, path in ipairs({
+        'ftdetect/tdm.lua',
+        'ftplugin/tdm.lua',
+        'indent/tdm.lua',
+        'plugin/tandem.lua',
+        'lua/tandem/init.lua',
+        'queries/tandem/highlights.scm',
+      }) do
+        local installed = data .. '/site/' .. path
+        h.ok(not is_link(installed), installed .. ' should be a regular file')
+        h.equal(helpers.read(installed), helpers.read(copy .. '/' .. path))
+      end
+    end)
+  end)
 end)
 
 h.run()
