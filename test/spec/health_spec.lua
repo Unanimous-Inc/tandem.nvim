@@ -73,6 +73,16 @@ local function with_env(vars, fn)
   end
 end
 
+local function with_parser_add(impl, fn)
+  local original = vim.treesitter.language.add
+  vim.treesitter.language.add = impl
+  local ok, err = xpcall(fn, debug.traceback)
+  vim.treesitter.language.add = original
+  if not ok then
+    error(err, 0)
+  end
+end
+
 local function fake_tools(dir)
   local compiler = helpers.executable(dir .. '/tandem', '#!/bin/sh\necho "tandem 9.9.9"\n')
   local formatter = helpers.executable(dir .. '/tdm-fmt', '#!/bin/sh\ncat\n')
