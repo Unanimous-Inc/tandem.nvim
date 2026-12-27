@@ -33,14 +33,15 @@ end
 
 function M.with_tempdir(fn)
   local dir = M.tempdir()
-  local ok, err = xpcall(function()
+  local ok, result = xpcall(function()
     return fn(dir)
   end, debug.traceback)
   M.cleanup_buffers()
   vim.fn.delete(dir, 'rf')
   if not ok then
-    error(err, 0)
+    error(result, 0)
   end
+  return result
 end
 
 function M.open(path)
