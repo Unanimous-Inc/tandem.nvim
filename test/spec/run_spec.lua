@@ -155,6 +155,11 @@ h.describe('tandem run and test', function()
       end)
     end)
   end)
+
+  h.it('defines :TandemRun and :TandemTest', function()
+    h.equal(vim.fn.exists(':TandemRun'), 2)
+    h.equal(vim.fn.exists(':TandemTest'), 2)
+  end)
 end)
 
 h.run()
