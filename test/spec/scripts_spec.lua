@@ -96,6 +96,12 @@ h.describe('scripts/test.fish', function()
       )
     end)
   end)
+
+  h.it('prints usage for --help', function()
+    local result = vim.system({ vim.fn.exepath('fish'), root .. '/scripts/test.fish', '--help' }, { text = true }):wait()
+    h.equal(result.code, 0)
+    h.contains(result.stdout, 'usage: scripts/test.fish')
+  end)
 end)
 
 h.run()
