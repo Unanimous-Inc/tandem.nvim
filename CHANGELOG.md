@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `tdm-lsp` advertises `hoverProvider` and `definitionProvider` and answers
+  `textDocument/hover` and `textDocument/definition` from the declarations in
+  the document: functions, classes, interfaces, enums, type aliases,
+  `let`/`const` bindings, `extern` functions and function parameters (scoped to
+  the enclosing function, innermost first). A name an import introduces
+  resolves to its declaration in the imported file, including the default
+  export; hover shows the declaration as a `tandem` code block and names the
+  imported file, and definition returns the declaration's location.
 - `tdm-lsp` advertises `codeActionProvider` and answers
   `textDocument/codeAction` with quick fixes: an `unused-binding` warning
   renames the binding to `_name` (the lint skips names that start with an
