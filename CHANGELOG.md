@@ -70,6 +70,8 @@
 - `scripts/test.fish` tries `cc`, `gcc` and `clang` when building the parser,
   reports a build failure, matches the filter literally, prints usage for
   `--help`, and rejects unknown options and extra arguments.
+- `format_on_save = false` removes the save hook and its augroup from open
+  Tandem buffers, and the augroup is removed when the buffer is deleted.
 
 ## v0.1.0
 
