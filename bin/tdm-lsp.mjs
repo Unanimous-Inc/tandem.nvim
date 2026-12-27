@@ -32,6 +32,18 @@ import { fileURLToPath } from 'node:url';
 const DIAGNOSTIC_LINE =
   /^(?<file>.*?):(?<line>\d+):(?<col>\d+): (?:(?<severity>warning): )?(?<message>.*?)(?: \[(?<code>[^\]]+)\])?$/;
 
+// The lint warning for a binding nothing reads: `'name' is never used`.
+const UNUSED_BINDING = /^'([^']+)' is never used$/;
+
+function positionAtOrAfter(a, b) {
+  return a.line > b.line || (a.line === b.line && a.character >= b.character);
+}
+
+function rangesIntersect(a, b) {
+  if (!a || !b) return true;
+  return positionAtOrAfter(a.end, b.start) && positionAtOrAfter(b.end, a.start);
+}
+
 function filePath(uri) {
   if (typeof uri !== 'string' || !uri.startsWith('file:')) return null;
   try {
@@ -106,6 +118,7 @@ function parseDiagnostics(output, severity, onlyWarnings = false) {
 class Server {
   constructor() {
     this.documents = new Map(); // uri -> { text, version }
+    this.diagnostics = new Map(); // uri -> diagnostics from the last publish
     this.buffer = Buffer.alloc(0);
     this.shutdownRequested = false;
   }
@@ -171,6 +184,7 @@ class Server {
             capabilities: {
               textDocumentSync: { openClose: true, change: 1, save: { includeText: false } },
               documentFormattingProvider: true,
+              codeActionProvider: { codeActionKinds: ['quickfix'] },
             },
           },
         });
@@ -215,6 +229,10 @@ class Server {
         this.send({ id, result: this.format(params.textDocument.uri) });
         return;
       }
+      case 'textDocument/codeAction': {
+        this.send({ id, result: this.codeActions(params) });
+        return;
+      }
       default:
         if (id !== undefined) this.send({ id, result: null });
     }
@@ -230,7 +248,60 @@ class Server {
     diagnostics.push(...parseDiagnostics(`${checked.stderr}\n${checked.stdout}`, 1));
     const linted = run(['lint', base], cwd);
     diagnostics.push(...parseDiagnostics(`${linted.stderr}\n${linted.stdout}`, 2, true));
+    this.diagnostics.set(uri, diagnostics);
     this.notify('textDocument/publishDiagnostics', { uri, diagnostics });
+  }
+
+  // Quick fixes for the diagnostics the client sends with the request, or for
+  // the ones published for the document when the client sends none.
+  codeActions(params) {
+    const uri = params && params.textDocument ? params.textDocument.uri : null;
+    const range = params && params.range ? params.range : null;
+    const context = params && params.context ? params.context : {};
+    const only = Array.isArray(context.only) ? context.only : null;
+    if (only && !only.some((kind) => kind === 'quickfix' || kind.startsWith('quickfix.'))) {
+      return [];
+    }
+    const published = this.diagnostics.get(uri) || [];
+    const diagnostics =
+      Array.isArray(context.diagnostics) && context.diagnostics.length
+        ? context.diagnostics
+        : published.filter((diagnostic) => rangesIntersect(diagnostic.range, range));
+    const actions = [];
+    for (const diagnostic of diagnostics) {
+      const action = this.quickFix(uri, diagnostic);
+      if (action) actions.push(action);
+    }
+    return actions;
+  }
+
+  quickFix(uri, diagnostic) {
+    const message = diagnostic && typeof diagnostic.message === 'string' ? diagnostic.message : '';
+    const start = diagnostic && diagnostic.range ? diagnostic.range.start : null;
+    if (!start) return null;
+    const unused = UNUSED_BINDING.exec(message);
+    if (unused) {
+      const name = unused[1];
+      return {
+        title: `Rename '${name}' to '_${name}'`,
+        kind: 'quickfix',
+        diagnostics: [diagnostic],
+        edit: {
+          changes: {
+            [uri]: [
+              {
+                range: {
+                  start: { line: start.line, character: start.character },
+                  end: { line: start.line, character: start.character + name.length },
+                },
+                newText: `_${name}`,
+              },
+            ],
+          },
+        },
+      };
+    }
+    return null;
   }
 
   format(uri) {
