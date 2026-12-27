@@ -102,6 +102,8 @@ queries and starts tree-sitter itself.
 | LSP commands | `:TandemLspStart`, `:TandemLspStop` and `:TandemLspRestart` for the current Tandem buffer |
 | Hover | `tdm-lsp` shows the declaration of the name under the cursor: a function signature, a class/interface/enum/type header, a `let`/`const` line, a parameter's `name: type`, or the declaration an import names in the imported file |
 | Definition | `tdm-lsp` jumps to the declaration of the name under the cursor, in the same file or in the file an import names |
+| References | `tdm-lsp` lists every use of the name under the cursor in the current file and, for an import, the imported file; `includeDeclaration` controls whether the declaration is included |
+| Document symbols | `tdm-lsp` lists top-level functions, classes, interfaces, enums, types, externs, `let`/`const` bindings and function parameters for the outline |
 
 `:checkhealth tandem` prints one line per requirement — filetype, parser,
 queries, formatter, language server, compiler — and every failing line names
@@ -130,6 +132,14 @@ names the file it came from. Hover shows the declaration as a `tandem` code
 block; definition returns the declaration's location. Run
 `vim.lsp.buf.hover()` (`K`) and `vim.lsp.buf.definition()` (`gd`); both return
 nothing for a name the server cannot find a declaration for.
+
+`tdm-lsp` also answers `textDocument/references` and
+`textDocument/documentSymbol`. References list every use of the name under the
+cursor in the current file and, when the name comes from an import, in the
+imported file; the declaration is included when the request asks for it.
+Document symbols list the file's top-level declarations with their kinds and
+ranges, with function parameters as children. Run
+`vim.lsp.buf.references()` and `vim.lsp.buf.document_symbol()`.
 
 `:TandemInfo` prints one line for the current buffer: `filetype`, `language`,
 `parser` (`active` or `missing`), `lsp` (`running`, `not started`, `off` or
