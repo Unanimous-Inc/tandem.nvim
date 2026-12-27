@@ -138,6 +138,11 @@ h.describe('tandem check and lint', function()
       end)
     end)
   end)
+
+  h.it('defines :TandemCheck and :TandemLint', function()
+    h.equal(vim.fn.exists(':TandemCheck'), 2)
+    h.equal(vim.fn.exists(':TandemLint'), 2)
+  end)
 end)
 
 h.run()
