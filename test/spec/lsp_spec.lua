@@ -422,6 +422,27 @@ h.describe('tdm-lsp', function()
       vim.env.TANDEM_BIN = nil
     end)
   end)
+
+  h.it('starts tdm-lsp again when setup() re-enables lsp', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      with_lsp_config(function()
+        local tandem = require('tandem')
+        tandem.config.lsp = false
+        tandem.config.lsp_command = { NODE, root .. '/bin/tdm-lsp.mjs' }
+        local path = helpers.write(dir .. '/app.tdm', SAMPLE)
+        local buf = helpers.open(path)
+        h.equal(#vim.lsp.get_clients({ bufnr = buf, name = 'tdm-lsp' }), 0)
+        tandem.setup({ lsp = true })
+        local started = helpers.wait_for(function()
+          return #vim.lsp.get_clients({ bufnr = buf, name = 'tdm-lsp' }) > 0
+        end, TIMEOUT)
+        h.ok(started, 'client did not start after setup')
+        vim.lsp.get_clients({ bufnr = buf, name = 'tdm-lsp' })[1]:stop(true)
+      end)
+      vim.env.TANDEM_BIN = nil
+    end)
+  end)
 end)
 
 h.run()
