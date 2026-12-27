@@ -96,6 +96,21 @@ h.describe('scripts/verify.fish', function()
       h.contains(result.stdout, 'parser:        active')
     end)
   end)
+
+  h.it('exits with an error when the probe fails', function()
+    helpers.with_tempdir(function(dir)
+      local parent = dir .. '/broken'
+      vim.fn.mkdir(parent, 'p')
+      local copy = parent .. '/tandem.nvim'
+      local copied = vim.system({ 'cp', '-r', root, copy }, { text = true }):wait()
+      h.equal(copied.code, 0, 'could not copy the repository: ' .. tostring(copied.stderr))
+      helpers.write(copy .. '/scripts/probe.lua', "error('probe exploded')\n")
+      local path = helpers.write(parent .. '/sample.tdm', { 'fn main(): void {}' })
+      local result = vim.system({ 'fish', copy .. '/scripts/verify.fish', path, '--clean' }, { text = true }):wait()
+      h.equal(result.code, 1)
+      h.contains(result.stderr, 'probe exploded')
+    end)
+  end)
 end)
 
 h.run()
