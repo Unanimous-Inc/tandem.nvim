@@ -97,7 +97,7 @@ queries and starts tree-sitter itself.
 | Indent | bracket depth over blocks, parens and literals, matching `tandem fmt` for `} else {`, switch case bodies and arrow blocks; strings, templates, regexes and comments are skipped; two spaces |
 | Comments | `// %s`; `/* */` for blocks |
 | Formatting | `gq`, `:TandemFormat` (with an optional range), and `format_on_save` when you ask for it |
-| Diagnostics | `tdm-lsp` over stdio: `tandem check` errors and `tandem lint` warnings |
+| Diagnostics | `tdm-lsp` over stdio: `tandem check` errors and `tandem lint` warnings; `:TandemCheck` and `:TandemLint` run them into quickfix |
 | Code actions | `tdm-lsp` quick fixes: rename an unused binding to `_name`, insert a missing `;` at the end of the previous line |
 
 `:checkhealth tandem` prints one line per requirement — filetype, parser,
@@ -190,7 +190,7 @@ an empty string outside Tandem buffers, so it can be added globally:
 set statusline+=%{v:lua.require'tandem'.statusline()}
 ```
 
-## Running and testing
+## Running, checking and testing
 
 `:TandemRun [args...]` runs the current saved `.tdm` file with
 `tandem run <file> [-- args]`; `:TandemTest [args...]` runs `tandem test` in
@@ -199,6 +199,13 @@ directory). Both stream stdout and stderr into the quickfix list, parse
 `file:line:col: message` lines into quickfix entries, and open the quickfix
 window. An unsaved buffer or a missing/non-executable compiler is reported
 before any job starts.
+
+`:TandemCheck [args...]` runs `tandem check [args] <file>` and `:TandemLint
+[args...]` runs `tandem lint [args] <file>` on the current saved buffer. Both
+stream stdout and stderr into the quickfix list, parse `file:line:col:
+[warning: ]message` entries with error and warning types, and open the
+quickfix window. An unsaved buffer or a missing/non-executable compiler is
+reported before any job starts.
 
 ## How the two commands are shaped
 
