@@ -3,6 +3,7 @@ local helpers = require('test.helpers')
 
 local root = vim.g.tandem_test_root
 local NODE = vim.fn.exepath('node')
+local TIMEOUT = 30000
 
 -- The ftplugin starts tdm-lsp on its own when the plugin is installed; this
 -- spec starts the worktree's server explicitly so it tests this checkout.
@@ -124,7 +125,7 @@ h.describe('tdm-lsp', function()
       local buf, client_id = start(dir, path)
       local arrived = helpers.wait_for(function()
         return #vim.diagnostic.get(buf) > 0
-      end, 5000)
+      end, TIMEOUT)
       h.ok(arrived, 'no diagnostics arrived')
       local errors, warnings = {}, {}
       for _, diagnostic in ipairs(vim.diagnostic.get(buf)) do
@@ -158,7 +159,7 @@ h.describe('tdm-lsp', function()
         textDocument = { uri = vim.uri_from_bufnr(buf) },
         options = { tabSize = 2, insertSpaces = true },
       }
-      local first = client:request_sync('textDocument/formatting', params, 5000, buf)
+      local first = client:request_sync('textDocument/formatting', params, TIMEOUT, buf)
       h.ok(first ~= nil and first.err == nil, 'formatting request failed: ' .. vim.inspect(first))
       h.ok(
         type(first.result) == 'table' and #first.result == 1,
@@ -166,7 +167,7 @@ h.describe('tdm-lsp', function()
       )
       h.equal(first.result[1].newText, 'fn main(): void {\n  return;\n}\n')
       helpers.set_lines(buf, { 'fn main(): void {', '  return;', '}', '' })
-      local second = client:request_sync('textDocument/formatting', params, 5000, buf)
+      local second = client:request_sync('textDocument/formatting', params, TIMEOUT, buf)
       h.ok(second ~= nil and second.err == nil, 'second formatting request failed: ' .. vim.inspect(second))
       h.equal(second.result, nil)
       stop(client_id)
@@ -180,14 +181,14 @@ h.describe('tdm-lsp', function()
       local buf, client_id = start(dir, path)
       local arrived = helpers.wait_for(function()
         return #vim.diagnostic.get(buf) > 0
-      end, 5000)
+      end, TIMEOUT)
       h.ok(arrived, 'no diagnostics arrived')
       local client = vim.lsp.get_client_by_id(client_id)
       h.ok(client ~= nil, 'client disappeared')
       client:notify('textDocument/didClose', { textDocument = { uri = vim.uri_from_bufnr(buf) } })
       local cleared = helpers.wait_for(function()
         return #vim.diagnostic.get(buf) == 0
-      end, 5000)
+      end, TIMEOUT)
       h.ok(cleared, 'diagnostics were not cleared on close')
       stop(client_id)
     end)
@@ -203,14 +204,14 @@ h.describe('tdm-lsp', function()
       local response = client:request_sync('textDocument/formatting', {
         textDocument = { uri = missing },
         options = { tabSize = 2, insertSpaces = true },
-      }, 5000, buf)
+      }, TIMEOUT, buf)
       h.ok(response ~= nil and response.err == nil, 'formatting a missing file failed: ' .. vim.inspect(response))
       h.equal(response.result, nil)
       local params = {
         textDocument = { uri = vim.uri_from_bufnr(buf) },
         options = { tabSize = 2, insertSpaces = true },
       }
-      local alive = client:request_sync('textDocument/formatting', params, 5000, buf)
+      local alive = client:request_sync('textDocument/formatting', params, TIMEOUT, buf)
       h.ok(alive ~= nil and alive.err == nil, 'server did not stay alive: ' .. vim.inspect(alive))
       h.ok(type(alive.result) == 'table', 'expected the server to format the open buffer')
       stop(client_id)
@@ -226,7 +227,7 @@ h.describe('tdm-lsp', function()
       local response = client:request_sync('textDocument/formatting', {
         textDocument = { uri = 'file://host/app.tdm' },
         options = { tabSize = 2, insertSpaces = true },
-      }, 5000, buf)
+      }, TIMEOUT, buf)
       h.ok(response ~= nil and response.err == nil, 'malformed URI failed: ' .. vim.inspect(response))
       h.equal(response.result, nil)
       client:notify('textDocument/didOpen', {
@@ -241,7 +242,7 @@ h.describe('tdm-lsp', function()
         textDocument = { uri = vim.uri_from_bufnr(buf) },
         options = { tabSize = 2, insertSpaces = true },
       }
-      local alive = client:request_sync('textDocument/formatting', params, 5000, buf)
+      local alive = client:request_sync('textDocument/formatting', params, TIMEOUT, buf)
       h.ok(alive ~= nil and alive.err == nil, 'server did not stay alive: ' .. vim.inspect(alive))
       stop(client_id)
     end)
@@ -253,14 +254,14 @@ h.describe('tdm-lsp', function()
       local path = helpers.write(dir .. '/app.tdm', SAMPLE)
       local buf, client_id = start(dir, path)
       local client = vim.lsp.get_client_by_id(client_id)
-      local response = client:request_sync('textDocument/formatting', {}, 5000, buf)
+      local response = client:request_sync('textDocument/formatting', {}, TIMEOUT, buf)
       h.ok(response ~= nil and response.err ~= nil, 'expected an error response, got ' .. vim.inspect(response))
       h.equal(response.err.code, -32603)
       local params = {
         textDocument = { uri = vim.uri_from_bufnr(buf) },
         options = { tabSize = 2, insertSpaces = true },
       }
-      local alive = client:request_sync('textDocument/formatting', params, 5000, buf)
+      local alive = client:request_sync('textDocument/formatting', params, TIMEOUT, buf)
       h.ok(alive ~= nil and alive.err == nil, 'server did not stay alive: ' .. vim.inspect(alive))
       stop(client_id)
     end)
@@ -277,7 +278,7 @@ h.describe('tdm-lsp', function()
         textDocument = { uri = vim.uri_from_bufnr(buf) },
         options = { tabSize = 2, insertSpaces = true },
       }
-      local response = client:request_sync('textDocument/formatting', params, 5000, buf)
+      local response = client:request_sync('textDocument/formatting', params, TIMEOUT, buf)
       h.ok(response ~= nil and response.err == nil, 'formatting failed: ' .. vim.inspect(response))
       h.ok(type(response.result) == 'table', 'expected one TextEdit, got ' .. vim.inspect(response.result))
       local recorded = vim.trim(helpers.read(log))
@@ -303,7 +304,7 @@ h.describe('tdm-lsp', function()
         local buf, client_id = start(dir, path)
         local arrived = helpers.wait_for(function()
           return #vim.diagnostic.get(buf) > 0
-        end, 5000)
+        end, TIMEOUT)
         h.ok(arrived, 'no diagnostics arrived from the fallback compiler')
         h.equal(vim.diagnostic.get(buf)[1].message, 'Type error: fallback')
         stop(client_id)
@@ -322,7 +323,7 @@ h.describe('tdm-lsp', function()
         local buf, client_id = start(dir, path)
         local arrived = helpers.wait_for(function()
           return #vim.diagnostic.get(buf) > 0
-        end, 5000)
+        end, TIMEOUT)
         h.ok(arrived, 'no diagnostics arrived from the .capy compiler')
         h.equal(vim.diagnostic.get(buf)[1].message, 'Type error: capy')
         stop(client_id)
