@@ -182,6 +182,27 @@ h.describe('tandem lsp commands', function()
       h.contains(err, 'file name')
     end)
   end)
+
+  h.it(':TandemLspStart starts a client for the current buffer', function()
+    with_lsp_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        vim.env.TANDEM_BIN = fake_tandem(dir)
+        tandem.config.lsp = false
+        tandem.config.lsp_command = { NODE, root .. '/bin/tdm-lsp.mjs' }
+        local path = helpers.write(dir .. '/app.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        h.equal(#vim.lsp.get_clients({ bufnr = buf, name = 'tdm-lsp' }), 0)
+        tandem.config.lsp = true
+        vim.cmd('TandemLspStart')
+        local started = helpers.wait_for(function()
+          return #vim.lsp.get_clients({ bufnr = buf, name = 'tdm-lsp' }) > 0
+        end, TIMEOUT)
+        h.ok(started, 'client did not start')
+        stop_all()
+      end)
+    end)
+  end)
 end)
 
 h.run()
