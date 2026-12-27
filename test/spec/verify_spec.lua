@@ -64,6 +64,17 @@ h.describe('scripts/verify.fish', function()
       h.contains(result.stdout, 'filetype:      tdm')
     end)
   end)
+
+  h.it('rejects an unknown option', function()
+    helpers.with_tempdir(function(dir)
+      local path = helpers.write(dir .. '/sample.tdm', { 'fn main(): void {}' })
+      local result = vim
+        .system({ 'fish', root .. '/scripts/verify.fish', path, '--bogus' }, { text = true })
+        :wait()
+      h.equal(result.code, 2)
+      h.contains(result.stderr, 'unknown option: --bogus')
+    end)
+  end)
 end)
 
 h.run()
