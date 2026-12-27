@@ -2113,6 +2113,37 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('completes declarations in the current file', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number { return a + b; }',
+        'const value = add(1, 2);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = uri },
+        position = { line = 1, character = 0 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local result = response.result
+      h.equal(result.isIncomplete, false)
+      local add = completion_item(result.items, 'add')
+      h.ok(add ~= nil, 'expected add in completion items')
+      h.equal(add.kind, 3)
+      h.contains(add.detail, 'fn add')
+      local value = completion_item(result.items, 'value')
+      h.ok(value ~= nil, 'expected value in completion items')
+      h.equal(value.kind, 21)
+      local a = completion_item(result.items, 'a')
+      h.ok(a ~= nil, 'expected parameter a in completion items')
+      h.equal(a.kind, 6)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
