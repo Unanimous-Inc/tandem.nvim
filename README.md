@@ -193,7 +193,8 @@ The suite builds `parser/tandem.so` first if it is missing and a compiler and
 the tandem-treesitter checkout are next to this one. The formatter and language
 server specs use fake executables, so they do not need the Tandem compiler; the
 one test that runs the real `tdm-fmt` skips itself when `tandem` is not on
-`$PATH`.
+`$PATH`. The test suite itself needs Neovim 0.10 or newer (it uses
+`vim.system`); the plugin supports 0.9.
 
 ## License
 
