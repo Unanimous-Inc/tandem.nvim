@@ -225,6 +225,24 @@ h.describe(':checkhealth tandem', function()
       end)
     end)
   end)
+
+  h.it('reports a compiler whose --version fails', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local bin = helpers.executable(dir .. '/tandem', '#!/bin/sh\necho "boom" >&2\nexit 1\n')
+        tandem.config.compiler = bin
+        tandem.config.formatter = { 'tdm-fmt' }
+        tandem.config.lsp_command = { 'node', root .. '/bin/tdm-lsp.mjs' }
+        local calls = capture_health()
+        h.ok(
+          find(calls, 'error', 'tandem --version failed: boom'),
+          'expected an error line for the failing version command'
+        )
+        h.ok(find(calls, 'info', 'fix: '), 'expected a fix line for the failing version command')
+      end)
+    end)
+  end)
 end)
 
 h.run()
