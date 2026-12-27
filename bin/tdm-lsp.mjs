@@ -1165,6 +1165,32 @@ class Server {
     return symbols;
   }
 
+  signatureHelp(params) {
+    const uri = params && params.textDocument ? params.textDocument.uri : null;
+    const position = params && params.position ? params.position : null;
+    if (!uri || !position) return null;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const call = callAtPosition(analysis, position);
+    if (!call) return null;
+    const found = this.resolveSymbol(uri, analysis, call.callee);
+    if (!found || (found.kind !== 'function' && found.kind !== 'extern')) return null;
+    const parameters = signatureParameters(found.signature);
+    const activeParameter =
+      parameters.length > 0 ? Math.max(0, Math.min(call.activeParameter, parameters.length - 1)) : 0;
+    return {
+      signatures: [
+        {
+          label: found.signature,
+          parameters,
+        },
+      ],
+      activeSignature: 0,
+      activeParameter,
+    };
+  }
+
   format(uri) {
     const file = filePath(uri);
     if (!file) return null;
