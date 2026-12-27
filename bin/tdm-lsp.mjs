@@ -1245,6 +1245,46 @@ class Server {
     };
   }
 
+  inlayHints(params) {
+    const uri = params && params.textDocument ? params.textDocument.uri : null;
+    const range = params && params.range ? params.range : null;
+    if (!uri) return null;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const { tokens } = analysis;
+    const hints = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i];
+      if (token.type !== 'punct' || token.text !== '(') continue;
+      const callee = tokens[i - 1];
+      if (!callee || callee.type !== 'identifier') continue;
+      const found = this.resolveSymbol(uri, analysis, callee);
+      if (!found || (found.kind !== 'function' && found.kind !== 'extern')) continue;
+      if (found.token === callee) continue;
+      const parameters = signatureParameters(found.signature);
+      if (parameters.length === 0) continue;
+      const call = callArguments(tokens, i);
+      if (call.closeIndex === -1) continue;
+      for (let a = 0; a < call.args.length && a < parameters.length; a++) {
+        const argToken = tokens[call.args[a]];
+        if (!argToken) continue;
+        const match = /^([A-Za-z_$][A-Za-z0-9_$]*)/.exec(parameters[a].label);
+        const parameterName = match ? match[1] : parameters[a].label;
+        if (argToken.type === 'identifier' && argToken.text === parameterName) continue;
+        const position = { line: argToken.line, character: argToken.character };
+        if (range && !positionInRange(position, range)) continue;
+        hints.push({
+          position,
+          label: parameterName + ':',
+          kind: 2,
+        });
+      }
+    }
+    hints.sort((a, b) => a.position.line - b.position.line || a.position.character - b.position.character);
+    return hints;
+  }
+
   format(uri) {
     const file = filePath(uri);
     if (!file) return null;
