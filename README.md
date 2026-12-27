@@ -99,6 +99,7 @@ queries and starts tree-sitter itself.
 | Formatting | `gq`, `:TandemFormat` (with an optional range), and `format_on_save` when you ask for it |
 | Diagnostics | `tdm-lsp` over stdio: `tandem check` errors and `tandem lint` warnings; `:TandemCheck` and `:TandemLint` run them into quickfix |
 | Code actions | `tdm-lsp` quick fixes: rename an unused binding to `_name`, insert a missing `;` at the end of the previous line |
+| LSP commands | `:TandemLspStart`, `:TandemLspStop` and `:TandemLspRestart` for the current Tandem buffer |
 
 `:checkhealth tandem` prints one line per requirement — filetype, parser,
 queries, formatter, language server, compiler — and every failing line names
@@ -169,6 +170,10 @@ an empty string is treated as unset. `setup({ lsp = false })` stops running
 stops, the next attach starts a new one. `format_on_save = false` removes the
 save hook and its augroup from open buffers, and the augroup is removed when the
 buffer is deleted.
+
+`:TandemLspStart`, `:TandemLspStop` and `:TandemLspRestart` start, stop or
+restart `tdm-lsp` for the current Tandem buffer. They report when `lsp = false`
+or no language server command is available.
 
 `conform.nvim` is picked up automatically when it is installed, as the formatter
 named `tandem`, so `formatters_by_ft = { tdm = { 'tandem' } }` works.
