@@ -55,7 +55,8 @@
   file on success and failure.
 - `scripts/verify.fish` accepts `--clean` before or after the file, prints usage
   for `--help`, rejects unknown options, runs Neovim without swap or shada
-  files, and handles paths with spaces.
+  files, handles paths with spaces, and exits 1 with the error when the probe
+  fails instead of leaving Neovim open.
 
 ## v0.1.0
 
