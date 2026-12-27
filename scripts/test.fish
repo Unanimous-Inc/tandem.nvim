@@ -13,11 +13,26 @@
 
 set -l here (realpath (dirname (status filename)))
 set -l root (realpath $here/..)
-if contains -- -h $argv; or contains -- --help $argv
-    echo "usage: scripts/test.fish [FILTER]"
-    exit 0
+set -l filter
+set -l i 1
+while test $i -le (count $argv)
+    set -l arg $argv[$i]
+    switch $arg
+        case -h --help
+            echo "usage: scripts/test.fish [FILTER]"
+            exit 0
+        case '-*'
+            echo "test: unknown option: $arg" >&2
+            exit 2
+        case '*'
+            if test -n "$filter"
+                echo "test: unexpected argument: $arg" >&2
+                exit 2
+            end
+            set filter $arg
+    end
+    set i (math $i + 1)
 end
-set -l filter $argv[1]
 
 if not test -f $root/parser/tandem.so
     set -l treesitter
