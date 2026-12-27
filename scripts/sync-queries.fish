@@ -27,7 +27,13 @@ while test $i -le (count $argv)
                 echo "sync-queries: --treesitter needs a path" >&2
                 exit 2
             end
-            set treesitter (realpath $argv[(math $i + 1)] 2>/dev/null)
+            set -l value $argv[(math $i + 1)]
+            set -l resolved (realpath $value 2>/dev/null)
+            if test -z "$resolved"; or not test -d "$resolved"
+                echo "sync-queries: no such treesitter directory: $value" >&2
+                exit 2
+            end
+            set treesitter $resolved
             set i (math $i + 1)
         case --check
             set check 1
