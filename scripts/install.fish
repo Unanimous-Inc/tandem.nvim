@@ -44,8 +44,16 @@ set -l data_dir
 for i in (seq (count $argv))
     switch $argv[$i]
         case --treesitter
+            if test (count $argv) -lt (math $i + 1)
+                echo "tdm-install: --treesitter needs a path" >&2
+                exit 2
+            end
             set treesitter (realpath $argv[(math $i + 1)])
         case --data-dir
+            if test (count $argv) -lt (math $i + 1)
+                echo "tdm-install: --data-dir needs a directory" >&2
+                exit 2
+            end
             set data_dir $argv[(math $i + 1)]
         case --copy
             set copy_mode 1
