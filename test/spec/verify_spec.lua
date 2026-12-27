@@ -29,6 +29,22 @@ h.describe('scripts/verify.fish', function()
     h.equal(result.code, 2)
     h.contains(result.stderr, 'usage: scripts/verify.fish')
   end)
+
+  h.it('resolves a relative file path from the caller directory', function()
+    helpers.with_tempdir(function(dir)
+      helpers.write(dir .. '/sample.tdm', {
+        'fn main(): void {',
+        '  return;',
+        '}',
+      })
+      local result = vim
+        .system({ 'fish', root .. '/scripts/verify.fish', 'sample.tdm', '--clean' }, { cwd = dir, text = true })
+        :wait()
+      h.equal(result.code, 0, 'verify.fish failed: ' .. tostring(result.stderr))
+      h.contains(result.stdout, 'file:          ' .. dir .. '/sample.tdm')
+      h.contains(result.stdout, 'filetype:      tdm')
+    end)
+  end)
 end)
 
 h.run()

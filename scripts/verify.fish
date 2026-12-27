@@ -12,7 +12,7 @@
 # user config and only this plugin on the runtime path, which proves the plugin
 # needs nothing else.
 
-set -l here (cd (dirname (status filename)); and pwd)
+set -l here (realpath (dirname (status filename)))
 set -l root (realpath $here/..)
 
 if test (count $argv) -lt 1
