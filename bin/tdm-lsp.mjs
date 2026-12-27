@@ -1045,6 +1045,46 @@ class Server {
     return locations;
   }
 
+  documentSymbols(params) {
+    const uri = params && params.textDocument ? params.textDocument.uri : null;
+    if (!uri) return null;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const symbols = [];
+    for (const declaration of analysis.declarations) {
+      if (declaration.scope !== null) continue;
+      const symbol = {
+        name: declaration.name,
+        kind: SYMBOL_KINDS[declaration.kind] || 13,
+        range: declarationRange(text, analysis.starts, analysis, declaration),
+        selectionRange: tokenRange(declaration.token),
+      };
+      if (declaration.kind === 'function') {
+        const fn = analysis.functions.find((f) => analysis.tokens[f.nameIndex] === declaration.token);
+        if (fn) {
+          const children = analysis.declarations
+            .filter(
+              (d) =>
+                d.kind === 'parameter' &&
+                d.scope &&
+                d.scope.start === fn.start &&
+                d.scope.end === fn.end
+            )
+            .map((d) => ({
+              name: d.name,
+              kind: SYMBOL_KINDS.parameter,
+              range: tokenRange(d.token),
+              selectionRange: tokenRange(d.token),
+            }));
+          if (children.length) symbol.children = children;
+        }
+      }
+      symbols.push(symbol);
+    }
+    return symbols;
+  }
+
   format(uri) {
     const file = filePath(uri);
     if (!file) return null;
