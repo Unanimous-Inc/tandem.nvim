@@ -33,6 +33,10 @@ if not test -f $root/parser/tandem.so
         echo "building parser/tandem.so from $treesitter"
         mkdir -p $root/parser
         $cc -O2 -fPIC -shared -I $treesitter/src $treesitter/src/parser.c -o $root/parser/tandem.so
+        if test $status -ne 0
+            echo "test: parser build failed with $cc" >&2
+            exit 2
+        end
     end
 end
 
