@@ -1,0 +1,120 @@
+local h = require('test.harness')
+local helpers = require('test.helpers')
+
+local root = vim.g.tandem_test_root
+
+local function copy_repo(dir)
+  local copy = dir .. '/tandem.nvim'
+  local result = vim.system({ 'cp', '-r', root, copy }, { text = true }):wait()
+  h.equal(result.code, 0, 'could not copy the repository: ' .. tostring(result.stderr))
+  vim.fn.delete(copy .. '/.git', 'rf')
+  vim.fn.delete(copy .. '/parser', 'rf')
+  vim.fn.mkdir(copy .. '/parser', 'p')
+  helpers.write(copy .. '/parser/tandem.so', 'dummy parser')
+  return copy
+end
+
+local function install(copy, data, extra)
+  local args = { 'fish', copy .. '/scripts/install.fish', '--data-dir', data, '--skip-parser', '--no-lsp-links' }
+  for _, arg in ipairs(extra or {}) do
+    args[#args + 1] = arg
+  end
+  return vim.system(args, { text = true }):wait()
+end
+
+local function is_link(path)
+  local stat = vim.uv.fs_lstat(path)
+  return stat ~= nil and stat.type == 'link'
+end
+
+h.describe('scripts/install.fish', function()
+  h.it('links the plugin into the site tree and copies the parser', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local data = dir .. '/data'
+      local result = install(copy, data)
+      h.equal(result.code, 0, 'install.fish failed: ' .. tostring(result.stderr))
+      h.contains(result.stdout, 'linked the plugin')
+      h.contains(result.stdout, 'parser at ' .. data .. '/site/parser/tandem.so')
+      for _, path in ipairs({
+        'ftdetect/tdm.lua',
+        'ftplugin/tdm.lua',
+        'indent/tdm.lua',
+        'plugin/tandem.lua',
+        'lua/tandem',
+        'queries/tandem',
+      }) do
+        local installed = data .. '/site/' .. path
+        h.ok(is_link(installed), installed .. ' should be a symlink')
+        h.equal(vim.fn.resolve(installed), copy .. '/' .. path)
+      end
+      local parser = data .. '/site/parser/tandem.so'
+      h.ok(not is_link(parser), 'the parser should be copied, not linked')
+      h.equal(helpers.read(parser), 'dummy parser')
+    end)
+  end)
+
+  h.it('copies the files instead of linking them with --copy', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local data = dir .. '/data'
+      local result = install(copy, data, { '--copy' })
+      h.equal(result.code, 0, 'install.fish --copy failed: ' .. tostring(result.stderr))
+      h.contains(result.stdout, 'copied the plugin')
+      for _, path in ipairs({
+        'ftdetect/tdm.lua',
+        'ftplugin/tdm.lua',
+        'indent/tdm.lua',
+        'plugin/tandem.lua',
+        'lua/tandem/init.lua',
+        'queries/tandem/highlights.scm',
+      }) do
+        local installed = data .. '/site/' .. path
+        h.ok(not is_link(installed), installed .. ' should be a regular file')
+        h.equal(helpers.read(installed), helpers.read(copy .. '/' .. path))
+      end
+    end)
+  end)
+
+  h.it('refuses to report success without a parser', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      vim.fn.delete(copy .. '/parser/tandem.so')
+      local result = install(copy, dir .. '/data')
+      h.equal(result.code, 1)
+      h.contains(result.stderr, 'NO PARSER')
+    end)
+  end)
+
+  h.it('fails with a clear message when the grammar has no parser.c', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local grammar = dir .. '/empty-treesitter'
+      vim.fn.mkdir(grammar, 'p')
+      local result = vim
+        .system({
+          'fish',
+          copy .. '/scripts/install.fish',
+          '--treesitter',
+          grammar,
+          '--data-dir',
+          dir .. '/data',
+          '--no-lsp-links',
+        }, { text = true })
+        :wait()
+      h.equal(result.code, 1)
+      h.contains(result.stderr, 'no ' .. grammar .. '/src/parser.c')
+    end)
+  end)
+
+  h.it('prints usage with --help', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local result = vim.system({ 'fish', copy .. '/scripts/install.fish', '--help' }, { text = true }):wait()
+      h.equal(result.code, 0)
+      h.contains(result.stdout, 'Usage: scripts/install.fish')
+    end)
+  end)
+end)
+
+h.run()
