@@ -81,6 +81,21 @@ h.describe('scripts/verify.fish', function()
     h.equal(result.code, 0)
     h.contains(result.stdout, 'usage: scripts/verify.fish')
   end)
+
+  h.it('handles a repository and file path with spaces', function()
+    helpers.with_tempdir(function(dir)
+      local parent = dir .. '/with space'
+      vim.fn.mkdir(parent, 'p')
+      local copy = parent .. '/tandem.nvim'
+      local copied = vim.system({ 'cp', '-r', root, copy }, { text = true }):wait()
+      h.equal(copied.code, 0, 'could not copy the repository: ' .. tostring(copied.stderr))
+      local path = helpers.write(parent .. '/sample.tdm', { 'fn main(): void {}' })
+      local result = vim.system({ 'fish', copy .. '/scripts/verify.fish', path, '--clean' }, { text = true }):wait()
+      h.equal(result.code, 0, 'verify.fish failed: ' .. tostring(result.stderr))
+      h.contains(result.stdout, 'filetype:      tdm')
+      h.contains(result.stdout, 'parser:        active')
+    end)
+  end)
 end)
 
 h.run()
