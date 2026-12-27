@@ -118,6 +118,57 @@ h.describe('indenting a Tandem buffer', function()
       '}',
     })
   end)
+
+  h.it('ignores brackets inside block comments', function()
+    local result = reindent({
+      'fn f(): void {',
+      '/* { not a block',
+      'still a comment } */',
+      'const x: number = 1;',
+      '/* { */ const y: number = 2;',
+      '}',
+    })
+    h.equal(result, {
+      'fn f(): void {',
+      '  /* { not a block',
+      '  still a comment } */',
+      '  const x: number = 1;',
+      '  /* { */ const y: number = 2;',
+      '}',
+    })
+  end)
+
+  h.it('ignores brackets inside multi-line template literals and keeps their text', function()
+    local result = reindent({
+      'fn f(): string {',
+      'const s = `line {',
+      'another } line`;',
+      'return s;',
+      '}',
+    })
+    h.equal(result, {
+      'fn f(): string {',
+      '  const s = `line {',
+      'another } line`;',
+      '  return s;',
+      '}',
+    })
+  end)
+
+  h.it('ignores brackets and // inside strings', function()
+    local result = reindent({
+      'fn f(): string {',
+      'const s = "{ // }";',
+      'return s;',
+      '}',
+    })
+    h.equal(result, {
+      'fn f(): string {',
+      '  const s = "{ // }";',
+      '  return s;',
+      '}',
+    })
+  end)
 end)
 
 h.run()
