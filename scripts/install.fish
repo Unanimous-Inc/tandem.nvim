@@ -35,7 +35,7 @@
 
 set -l here (realpath (dirname (status filename)))
 set -l root (realpath $here/..)
-set -l treesitter (realpath $root/../tandem-treesitter)
+set -l treesitter
 set -l copy_mode 0
 set -l link_tools 1
 set -l build_parser 1
@@ -59,8 +59,12 @@ for i in (seq (count $argv))
     end
 end
 
-if set -q TANDEM_TREESITTER
-    set treesitter (realpath $TANDEM_TREESITTER)
+if test -z "$treesitter"
+    if set -q TANDEM_TREESITTER
+        set treesitter (realpath $TANDEM_TREESITTER)
+    else if test -d $root/../tandem-treesitter
+        set treesitter (realpath $root/../tandem-treesitter)
+    end
 end
 
 if test -z "$data_dir"
@@ -110,6 +114,10 @@ end
 if test $build_parser -eq 1
     mkdir -p $root/parser
 
+    if test -z "$treesitter"
+        echo "tdm-install: no tandem-treesitter checkout; pass --treesitter PATH" >&2
+        exit 1
+    end
     if not test -f $treesitter/src/parser.c
         echo "tdm-install: no $treesitter/src/parser.c -- run tree-sitter generate in the grammar repo first" >&2
         exit 1
