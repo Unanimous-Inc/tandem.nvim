@@ -124,6 +124,9 @@ compiler: `bin/tdm-fmt` runs `tandem fmt` and `bin/tdm-lsp.mjs` runs
 
 `tdm-fmt` and `tdm-lsp` look at `$TANDEM_BIN`, then `tandem` on `$PATH`, then
 the same checkout paths, and only use a candidate that is an executable file.
+`tdm-fmt` reports a missing or non-executable compiler and a scratch file it
+cannot create, and removes its scratch file whether the compiler succeeds or
+fails.
 
 `:checkhealth tandem` says which one it used.
 

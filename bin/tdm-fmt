@@ -20,7 +20,7 @@ else if command -q tandem
 else
     for candidate in $HOME/projects/tandem/bin/tandem $HOME/Projects/tandem/bin/tandem \
             $HOME/.capy/projects/tandem/tandem/bin/tandem $HOME/tandem/bin/tandem
-        if test -x $candidate
+        if test -f $candidate; and test -x $candidate
             set bin $candidate
             break
         end
@@ -31,9 +31,21 @@ if test -z "$bin"
     echo "tdm-fmt: no tandem binary found; set TANDEM_BIN to one" >&2
     exit 2
 end
+if not test -f "$bin"; or not test -x "$bin"
+    echo "tdm-fmt: tandem binary not executable: $bin" >&2
+    exit 2
+end
 
-set -l tmp (mktemp -t tdm-fmt.XXXXXX.tdm)
-cat >$tmp
+set -l tmp (mktemp -t tdm-fmt.XXXXXX.tdm 2>/dev/null)
+if test -z "$tmp"; or not test -f "$tmp"
+    echo "tdm-fmt: cannot create a scratch file" >&2
+    exit 2
+end
+if not cat >$tmp
+    echo "tdm-fmt: cannot write the scratch file: $tmp" >&2
+    rm -f $tmp
+    exit 2
+end
 $bin fmt $tmp
 set -l fmt_status $status
 if test $fmt_status -eq 0
