@@ -75,6 +75,12 @@ h.describe('scripts/verify.fish', function()
       h.contains(result.stderr, 'unknown option: --bogus')
     end)
   end)
+
+  h.it('prints usage for --help', function()
+    local result = vim.system({ 'fish', root .. '/scripts/verify.fish', '--help' }, { text = true }):wait()
+    h.equal(result.code, 0)
+    h.contains(result.stdout, 'usage: scripts/verify.fish')
+  end)
 end)
 
 h.run()
