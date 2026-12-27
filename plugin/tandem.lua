@@ -15,6 +15,7 @@ local ok, tandem = pcall(require, 'tandem')
 if not ok then
   return
 end
+local compat = require('tandem.compat')
 
 vim.api.nvim_create_user_command('TandemFormat', function(opts)
   if opts.range and opts.range > 0 then
@@ -27,7 +28,7 @@ end, { desc = 'Format the buffer or range with tandem fmt', range = true })
 vim.api.nvim_create_user_command('TandemInfo', function()
   local buf = vim.api.nvim_get_current_buf()
   local parser_ok = pcall(vim.treesitter.get_parser, buf, 'tandem')
-  local clients = vim.lsp.get_clients({ bufnr = buf, name = 'tdm-lsp' })
+  local clients = compat.lsp_clients({ bufnr = buf, name = 'tdm-lsp' })
   print(string.format(
     'filetype=%s language=tandem parser=%s lsp=%s formatter=%s',
     vim.bo[buf].filetype,

@@ -135,6 +135,31 @@ h.describe('Neovim 0.9 compatibility', function()
     end
     h.ok(found, 'expected the injections query line')
   end)
+
+  h.it(':TandemInfo runs with the Neovim 0.9 LSP API', function()
+    local tandem = require('tandem')
+    local saved_config = vim.deepcopy(tandem.config)
+    local saved_new = vim.lsp.get_clients
+    local saved_old = vim.lsp.get_active_clients
+    helpers.with_tempdir(function(dir)
+      local path = helpers.write(dir .. '/sample.tdm', { 'fn main(): void {}' })
+      tandem.config.lsp = false
+      helpers.open(path)
+      vim.lsp.get_clients = nil
+      vim.lsp.get_active_clients = function()
+        return {}
+      end
+      vim.cmd('messages clear')
+      local ok, err = pcall(vim.cmd, 'TandemInfo')
+      vim.lsp.get_clients = saved_new
+      vim.lsp.get_active_clients = saved_old
+      tandem.config = saved_config
+      h.ok(ok, 'TandemInfo raised: ' .. tostring(err))
+      local messages = vim.fn.execute('messages')
+      h.contains(messages, 'filetype=tdm')
+      h.contains(messages, 'lsp=off')
+    end)
+  end)
 end)
 
 h.run()
