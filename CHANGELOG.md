@@ -53,6 +53,9 @@
 - `bin/tdm-fmt` reports a missing or non-executable compiler and a scratch file
   it cannot create, exits with the compiler's status, and removes the scratch
   file on success and failure.
+- `scripts/verify.fish` accepts `--clean` before or after the file, prints usage
+  for `--help`, rejects unknown options, runs Neovim without swap or shada
+  files, and handles paths with spaces.
 
 ## v0.1.0
 
