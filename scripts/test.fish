@@ -47,7 +47,8 @@ end
 
 set -l specs (find $root/test/spec -name '*_spec.lua' | sort)
 if test -n "$filter"
-    set specs (string match -r ".*$filter.*" $specs)
+    set -l pattern (string escape --style=regex -- $filter)
+    set specs (string match -r -- ".*$pattern.*" $specs)
 end
 if test (count $specs) -eq 0
     echo "test: no spec matches '$filter'" >&2
