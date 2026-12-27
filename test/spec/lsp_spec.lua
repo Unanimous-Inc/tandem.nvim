@@ -1597,6 +1597,30 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('prepares a rename for a local binding', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number { return a + b; }',
+        'const value = add(1, 2);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/prepareRename', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 1, character = 6 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'prepareRename request failed: ' .. vim.inspect(response))
+      local prepared = response.result
+      h.ok(prepared ~= nil, 'prepareRename returned nil')
+      h.equal(prepared.placeholder, 'value')
+      h.equal(prepared.range.start.line, 1)
+      h.equal(prepared.range.start.character, 6)
+      h.equal(prepared.range['end'].character, 11)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
