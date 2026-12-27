@@ -104,6 +104,10 @@ h.describe('tandem build', function()
       end)
     end)
   end)
+
+  h.it('defines :TandemBuild', function()
+    h.equal(vim.fn.exists(':TandemBuild'), 2)
+  end)
 end)
 
 h.run()
