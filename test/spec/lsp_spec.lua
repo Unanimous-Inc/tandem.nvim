@@ -1928,6 +1928,38 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('highlights an imported function in the current file only', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area } from "./lib/geometry.tdm";',
+        'println(area(2));',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentHighlight', {
+        textDocument = { uri = uri },
+        position = { line = 1, character = 8 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentHighlight request failed: ' .. vim.inspect(response))
+      local highlights = response.result
+      h.equal(#highlights, 2, 'expected import and use highlights, got ' .. vim.inspect(highlights))
+      h.equal(highlights[1].range.start.line, 0)
+      h.equal(highlights[1].range.start.character, 9)
+      h.equal(highlights[1].range['end'].character, 13)
+      h.equal(highlights[1].kind, 3)
+      h.equal(highlights[2].range.start.line, 1)
+      h.equal(highlights[2].range.start.character, 8)
+      h.equal(highlights[2].range['end'].character, 12)
+      h.equal(highlights[2].kind, 2)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
