@@ -80,7 +80,7 @@ function M.check()
       'put tdm-lsp on $PATH (scripts/install.fish links it into ~/.local/bin) or set lsp_command'
     )
   else
-    local client_ok = #vim.lsp.get_clients({ name = 'tdm-lsp' }) > 0
+    local client_ok = #compat.lsp_clients({ name = 'tdm-lsp' }) > 0
     report(
       true,
       'tdm-lsp: ' .. table.concat(lsp, ' ') .. (client_ok and ' (running)' or ' (not started yet)')
