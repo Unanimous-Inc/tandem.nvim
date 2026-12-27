@@ -60,6 +60,15 @@ local function fake_compiler(path, message)
   )
 end
 
+local function completion_item(items, label)
+  for _, item in ipairs(items or {}) do
+    if item.label == label then
+      return item
+    end
+  end
+  return nil
+end
+
 local function fake_tandem_with_log(dir, log)
   return helpers.executable(
     dir .. '/fake-tandem',
@@ -2087,6 +2096,245 @@ h.describe('tdm-lsp', function()
       }, TIMEOUT, buf)
       h.ok(response ~= nil and response.err == nil, 'documentHighlight request failed: ' .. vim.inspect(response))
       h.equal(response.result, nil)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('advertises completion', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', { 'fn main(): void {}' })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local advertised = helpers.wait_for(function()
+        return client.server_capabilities.completionProvider ~= nil
+      end, TIMEOUT)
+      h.ok(advertised, 'tdm-lsp did not advertise completionProvider')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('completes declarations in the current file', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number { return a + b; }',
+        'const value = add(1, 2);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = uri },
+        position = { line = 0, character = 39 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local result = response.result
+      h.equal(result.isIncomplete, false)
+      local add = completion_item(result.items, 'add')
+      h.ok(add ~= nil, 'expected add in completion items')
+      h.equal(add.kind, 3)
+      h.contains(add.detail, 'fn add')
+      local value = completion_item(result.items, 'value')
+      h.ok(value ~= nil, 'expected value in completion items')
+      h.equal(value.kind, 21)
+      local a = completion_item(result.items, 'a')
+      h.ok(a ~= nil, 'expected parameter a in completion items')
+      h.equal(a.kind, 6)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('completes imported bindings', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+      })
+      helpers.write(dir .. '/lib/version.tdm', {
+        'export default fn version(): string { return "1"; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area as shape } from "./lib/geometry.tdm";',
+        'import version from "./lib/version.tdm";',
+        'println(shape(2));',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = uri },
+        position = { line = 2, character = 0 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local items = response.result.items
+      local shape = completion_item(items, 'shape')
+      h.ok(shape ~= nil, 'expected the imported alias in completion items')
+      h.equal(shape.kind, 3)
+      h.contains(shape.detail, 'from ./lib/geometry.tdm')
+      local version = completion_item(items, 'version')
+      h.ok(version ~= nil, 'expected the default import in completion items')
+      h.equal(version.kind, 3)
+      h.contains(version.detail, 'from ./lib/version.tdm')
+      h.equal(completion_item(items, 'area'), nil, 'expected only the local alias, not the imported name')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('completes keywords', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', { '' })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = uri },
+        position = { line = 0, character = 0 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local items = response.result.items
+      local fn = completion_item(items, 'fn')
+      h.ok(fn ~= nil, 'expected fn in completion items')
+      h.equal(fn.kind, 14)
+      h.equal(fn.detail, 'keyword')
+      local const = completion_item(items, 'const')
+      h.ok(const ~= nil, 'expected const in completion items')
+      h.equal(const.kind, 14)
+      local ret = completion_item(items, 'return')
+      h.ok(ret ~= nil, 'expected return in completion items')
+      h.equal(ret.kind, 14)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('filters completion items by the prefix before the cursor', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'const value = 1;',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = uri },
+        position = { line = 0, character = 8 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local items = response.result.items
+      h.equal(#items, 1, 'expected only the matching declaration, got ' .. vim.inspect(items))
+      h.equal(items[1].label, 'value')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('prefers a scoped declaration when names collide', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn f(value: number): number { return value; }',
+        'const value = 2;',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = uri },
+        position = { line = 0, character = 20 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local matches = {}
+      for _, item in ipairs(response.result.items) do
+        if item.label == 'value' then
+          matches[#matches + 1] = item
+        end
+      end
+      h.equal(#matches, 1, 'expected one value item, got ' .. vim.inspect(matches))
+      h.equal(matches[1].kind, 6)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('completes a namespace import as a module', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import * as geo from "./lib/geometry.tdm";',
+        'println(geo);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = uri },
+        position = { line = 1, character = 0 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local geo = completion_item(response.result.items, 'geo')
+      h.ok(geo ~= nil, 'expected the namespace import in completion items')
+      h.equal(geo.kind, 9)
+      h.contains(geo.detail, 'from ./lib/geometry.tdm')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('completes an extern function', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'extern fn puts(s: string);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = uri },
+        position = { line = 0, character = 0 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local puts = completion_item(response.result.items, 'puts')
+      h.ok(puts ~= nil, 'expected the extern function in completion items')
+      h.equal(puts.kind, 3)
+      h.contains(puts.detail, 'extern fn puts')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns nil for completion in a missing file', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', SAMPLE)
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = vim.uri_from_fname(dir .. '/missing.tdm') },
+        position = { line = 0, character = 0 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      h.equal(response.result, nil)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns an empty list when no completion matches the prefix', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'const value = 1; // zz',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = uri },
+        position = { line = 0, character = 22 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      h.equal(#response.result.items, 0)
       stop(client_id)
     end)
   end)

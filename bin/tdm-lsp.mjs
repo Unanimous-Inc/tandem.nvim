@@ -636,6 +636,75 @@ const SYMBOL_KINDS = {
   parameter: 13,
 };
 
+const COMPLETION_KINDS = {
+  function: 3,
+  extern: 3,
+  class: 7,
+  interface: 8,
+  enum: 13,
+  type: 25,
+  let: 6,
+  const: 21,
+  parameter: 6,
+};
+
+const KEYWORDS = [
+  'abstract',
+  'as',
+  'async',
+  'await',
+  'break',
+  'case',
+  'catch',
+  'class',
+  'const',
+  'continue',
+  'default',
+  'defer',
+  'delete',
+  'do',
+  'else',
+  'enum',
+  'export',
+  'extends',
+  'extern',
+  'false',
+  'finally',
+  'fn',
+  'for',
+  'from',
+  'get',
+  'if',
+  'implements',
+  'import',
+  'in',
+  'interface',
+  'is',
+  'kind',
+  'let',
+  'load',
+  'mut',
+  'new',
+  'null',
+  'of',
+  'private',
+  'protected',
+  'public',
+  'return',
+  'set',
+  'static',
+  'super',
+  'switch',
+  'this',
+  'throw',
+  'true',
+  'try',
+  'type',
+  'unsafe',
+  'while',
+  'yield',
+];
+
 function declarationRange(text, starts, analysis, declaration) {
   const { tokens, functions } = analysis;
   const index = tokens.indexOf(declaration.token);
@@ -853,6 +922,7 @@ class Server {
               definitionProvider: true,
               referencesProvider: true,
               documentHighlightProvider: true,
+              completionProvider: true,
               renameProvider: { prepareProvider: true },
               documentSymbolProvider: true,
               signatureHelpProvider: { triggerCharacters: ['(', ','] },
@@ -919,6 +989,10 @@ class Server {
       }
       case 'textDocument/documentHighlight': {
         this.send({ id, result: this.documentHighlights(params) });
+        return;
+      }
+      case 'textDocument/completion': {
+        this.send({ id, result: this.completions(params) });
         return;
       }
       case 'textDocument/prepareRename': {
@@ -1232,6 +1306,57 @@ class Server {
         a.range.start.character - b.range.start.character
     );
     return highlights;
+  }
+
+  completions(params) {
+    const uri = params && params.textDocument ? params.textDocument.uri : null;
+    const position = params && params.position ? params.position : null;
+    if (!uri || !position) return null;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const cache = new Map();
+    const enclosing = analysis.functions.filter(
+      (fn) => position.line >= fn.startLine && position.line <= fn.endLine
+    );
+    const declarations = analysis.declarations
+      .filter(
+        (d) =>
+          d.scope === null ||
+          enclosing.some((fn) => fn.start === d.scope.start && fn.end === d.scope.end)
+      )
+      .sort((a, b) => (a.scope === null ? 1 : 0) - (b.scope === null ? 1 : 0));
+    const items = [];
+    const seen = new Set();
+    const add = (item) => {
+      if (seen.has(item.label)) return;
+      seen.add(item.label);
+      items.push(item);
+    };
+    for (const d of declarations) {
+      add({
+        label: d.name,
+        kind: COMPLETION_KINDS[d.kind] || 6,
+        detail: d.signature,
+      });
+    }
+    for (const [localName, imported] of analysis.imports) {
+      let kind = imported.kind === 'namespace' ? 9 : 3;
+      if (imported.kind !== 'namespace') {
+        const found = this.resolveSymbol(uri, analysis, imported.token, cache);
+        if (found) kind = COMPLETION_KINDS[found.kind] || kind;
+      }
+      add({ label: localName, kind, detail: `from ${imported.source}` });
+    }
+    for (const keyword of KEYWORDS) {
+      add({ label: keyword, kind: 14, detail: 'keyword' });
+    }
+    const line = text.split('\n')[position.line] || '';
+    const before = line.slice(0, position.character);
+    const match = /[A-Za-z_$][A-Za-z0-9_$]*$/.exec(before);
+    const prefix = match ? match[0] : '';
+    const filtered = prefix ? items.filter((item) => item.label.startsWith(prefix)) : items;
+    return { isIncomplete: false, items: filtered };
   }
 
   prepareRename(params) {

@@ -151,6 +151,7 @@ else
       'definitionProvider',
       'referencesProvider',
       'documentHighlightProvider',
+      'completionProvider',
       'renameProvider',
       'documentSymbolProvider',
       'signatureHelpProvider',
