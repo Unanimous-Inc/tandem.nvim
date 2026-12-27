@@ -98,6 +98,7 @@ queries and starts tree-sitter itself.
 | Comments | `// %s`; `/* */` for blocks |
 | Formatting | `gq`, `:TandemFormat` (with an optional range), and `format_on_save` when you ask for it |
 | Diagnostics | `tdm-lsp` over stdio: `tandem check` errors and `tandem lint` warnings; `:TandemCheck` and `:TandemLint` run them into quickfix |
+| Build | `:TandemBuild [args...]` compiles the current saved `.tdm` file with `tandem build`, passing arguments before the file and streaming output into quickfix |
 | Code actions | `tdm-lsp` quick fixes: rename an unused binding to `_name`, insert a missing `;` at the end of the previous line |
 | LSP commands | `:TandemLspStart`, `:TandemLspStop` and `:TandemLspRestart` for the current Tandem buffer |
 | Hover | `tdm-lsp` shows the declaration of the name under the cursor: a function signature, a class/interface/enum/type header, a `let`/`const` line, a parameter's `name: type`, or the declaration an import names in the imported file |
@@ -268,6 +269,13 @@ set statusline+=%{v:lua.require'tandem'.statusline()}
 ```
 
 ## Running, checking and testing
+
+`:TandemBuild [args...]` compiles the current saved `.tdm` file with
+`tandem build [args] <file>`, passing compiler options such as `-O2` or
+`-o path` before the file. It streams stdout and stderr into the quickfix list,
+parses `file:line:col: message` lines into quickfix entries, opens the quickfix
+window, and reports a non-zero exit. An unsaved or unnamed buffer or a
+missing/non-executable compiler is reported before any job starts.
 
 `:TandemRun [args...]` runs the current saved `.tdm` file with
 `tandem run <file> [-- args]`; `:TandemTest [args...]` runs `tandem test` in

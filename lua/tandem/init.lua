@@ -383,6 +383,23 @@ function M.test_command(buf, args)
   return command, cwd
 end
 
+function M.build_command(buf, args)
+  local file, err = saved_buffer_file(buf)
+  if not file then
+    return nil, err
+  end
+  local compiler, compiler_err = compiler_or_error()
+  if not compiler then
+    return nil, compiler_err
+  end
+  local command = { compiler, 'build' }
+  for _, arg in ipairs(args or {}) do
+    command[#command + 1] = arg
+  end
+  command[#command + 1] = file
+  return command
+end
+
 local function diagnostic_command(kind, buf, args)
   local file, err = saved_buffer_file(buf)
   if not file then
@@ -489,6 +506,14 @@ function M.test(buf, args)
     return false, cwd
   end
   return start_job(command, cwd, 'TandemTest')
+end
+
+function M.build(buf, args)
+  local command, err = M.build_command(buf, args)
+  if not command then
+    return false, err
+  end
+  return start_job(command, vim.fs.dirname(command[#command]), 'TandemBuild')
 end
 
 function M.check(buf, args)
