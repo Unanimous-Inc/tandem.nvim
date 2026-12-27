@@ -81,6 +81,37 @@ local function fake_tandem_with_log(dir, log)
   )
 end
 
+-- A compiler whose answers change with the file on disk: the unused-binding
+-- warning goes away once the binding is renamed to _unused, and the missing
+-- semicolon error goes away once the let line ends in ';'.
+local function fake_tandem_quickfix(dir)
+  return helpers.executable(
+    dir .. '/fake-tandem',
+    table.concat({
+      '#!/bin/sh',
+      'cmd="$1"',
+      'file="$2"',
+      'case "$cmd" in',
+      '  check)',
+      '    if grep -q "let x: number = 1$" "$file"; then',
+      '      printf "%s:3:3: Expected \';\' after let declaration but found \'println\'\\n" "$file" >&2',
+      '      exit 1',
+      '    fi',
+      '    exit 0',
+      '    ;;',
+      '  lint)',
+      '    if grep -q "const unused" "$file"; then',
+      '      printf "%s:2:3: warning: \'unused\' is never used [unused-binding]\\n" "$file" >&2',
+      '    fi',
+      '    exit 0',
+      '    ;;',
+      '  fmt) exit 0 ;;',
+      'esac',
+      'exit 0',
+    }, '\n') .. '\n'
+  )
+end
+
 local function with_env(vars, fn)
   local saved = {}
   for key, value in pairs(vars) do
@@ -469,6 +500,181 @@ h.describe('tdm-lsp', function()
         vim.wait(200)
         h.equal(#vim.lsp.get_clients({ bufnr = buf, name = 'tdm-lsp' }), 0)
       end)
+    end)
+  end)
+
+  h.it('advertises quick fixes and renames an unused binding', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem_quickfix(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main() {',
+        '  const unused = 1;',
+        '  println(2);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local advertised = helpers.wait_for(function()
+        return client.server_capabilities.codeActionProvider ~= nil
+      end, TIMEOUT)
+      h.ok(advertised, 'tdm-lsp did not advertise codeActionProvider')
+      local arrived = helpers.wait_for(function()
+        return #vim.diagnostic.get(buf) > 0
+      end, TIMEOUT)
+      h.ok(arrived, 'no diagnostics arrived')
+      local warning
+      for _, diagnostic in ipairs(vim.diagnostic.get(buf)) do
+        if diagnostic.code == 'unused-binding' then
+          warning = diagnostic
+        end
+      end
+      h.ok(warning ~= nil, 'expected the unused-binding warning, got ' .. vim.inspect(vim.diagnostic.get(buf)))
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/codeAction', {
+        textDocument = { uri = uri },
+        range = {
+          start = { line = warning.lnum, character = warning.col },
+          ['end'] = { line = warning.lnum, character = warning.col + 1 },
+        },
+        context = {
+          diagnostics = {
+            {
+              range = {
+                start = { line = warning.lnum, character = warning.col },
+                ['end'] = { line = warning.lnum, character = warning.col + 1 },
+              },
+              severity = 2,
+              code = warning.code,
+              message = warning.message,
+            },
+          },
+        },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'codeAction request failed: ' .. vim.inspect(response))
+      h.equal(#response.result, 1, 'expected one quick fix, got ' .. vim.inspect(response.result))
+      local action = response.result[1]
+      h.equal(action.title, "Rename 'unused' to '_unused'")
+      h.equal(action.kind, 'quickfix')
+      local edits = action.edit.changes[uri]
+      h.equal(#edits, 1)
+      h.equal(edits[1].newText, '_unused')
+      h.equal(edits[1].range.start.line, 1)
+      h.equal(edits[1].range.start.character, 8)
+      h.equal(edits[1].range['end'].character, 14)
+      vim.lsp.util.apply_text_edits(edits, buf, 'utf-8')
+      h.equal(vim.api.nvim_buf_get_lines(buf, 1, 2, false)[1], '  const _unused = 1;')
+      vim.cmd('write')
+      local cleared = helpers.wait_for(function()
+        return #vim.diagnostic.get(buf) == 0
+      end, TIMEOUT)
+      h.ok(cleared, 'the warning did not clear after the rename: ' .. vim.inspect(vim.diagnostic.get(buf)))
+      stop(client_id)
+    end)
+  end)
+
+  h.it('offers a quick fix that inserts a missing semicolon', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem_quickfix(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main() {',
+        '  let x: number = 1',
+        '  println(x);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local arrived = helpers.wait_for(function()
+        return #vim.diagnostic.get(buf) > 0
+      end, TIMEOUT)
+      h.ok(arrived, 'no diagnostics arrived')
+      local missing
+      for _, diagnostic in ipairs(vim.diagnostic.get(buf)) do
+        if diagnostic.message:find("Expected ';'", 1, true) then
+          missing = diagnostic
+        end
+      end
+      h.ok(missing ~= nil, 'expected the missing-semicolon error, got ' .. vim.inspect(vim.diagnostic.get(buf)))
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/codeAction', {
+        textDocument = { uri = uri },
+        range = {
+          start = { line = missing.lnum, character = missing.col },
+          ['end'] = { line = missing.lnum, character = missing.col + 1 },
+        },
+        context = {
+          diagnostics = {
+            {
+              range = {
+                start = { line = missing.lnum, character = missing.col },
+                ['end'] = { line = missing.lnum, character = missing.col + 1 },
+              },
+              severity = 1,
+              code = missing.code,
+              message = missing.message,
+            },
+          },
+        },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'codeAction request failed: ' .. vim.inspect(response))
+      h.equal(#response.result, 1, 'expected one quick fix, got ' .. vim.inspect(response.result))
+      local action = response.result[1]
+      h.equal(action.title, "Insert ';' at the end of line 2")
+      h.equal(action.kind, 'quickfix')
+      local edits = action.edit.changes[uri]
+      h.equal(#edits, 1)
+      h.equal(edits[1].newText, ';')
+      h.equal(edits[1].range.start.line, 1)
+      h.equal(edits[1].range.start.character, 19)
+      vim.lsp.util.apply_text_edits(edits, buf, 'utf-8')
+      h.equal(vim.api.nvim_buf_get_lines(buf, 1, 2, false)[1], '  let x: number = 1;')
+      vim.cmd('write')
+      local cleared = helpers.wait_for(function()
+        return #vim.diagnostic.get(buf) == 0
+      end, TIMEOUT)
+      h.ok(cleared, 'the error did not clear after the insert: ' .. vim.inspect(vim.diagnostic.get(buf)))
+      stop(client_id)
+    end)
+  end)
+
+  h.it('filters quick fixes by the requested kind and range', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem_quickfix(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main() {',
+        '  const unused = 1;',
+        '  println(2);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local arrived = helpers.wait_for(function()
+        return #vim.diagnostic.get(buf) > 0
+      end, TIMEOUT)
+      h.ok(arrived, 'no diagnostics arrived')
+      local uri = vim.uri_from_bufnr(buf)
+      local refactor = client:request_sync('textDocument/codeAction', {
+        textDocument = { uri = uri },
+        range = { start = { line = 1, character = 2 }, ['end'] = { line = 1, character = 8 } },
+        context = { diagnostics = {}, only = { 'refactor' } },
+      }, TIMEOUT, buf)
+      h.ok(refactor ~= nil and refactor.err == nil, 'refactor request failed: ' .. vim.inspect(refactor))
+      h.equal(refactor.result, {})
+      local elsewhere = client:request_sync('textDocument/codeAction', {
+        textDocument = { uri = uri },
+        range = { start = { line = 3, character = 0 }, ['end'] = { line = 3, character = 1 } },
+        context = { diagnostics = {} },
+      }, TIMEOUT, buf)
+      h.ok(elsewhere ~= nil and elsewhere.err == nil, 'range request failed: ' .. vim.inspect(elsewhere))
+      h.equal(elsewhere.result, {})
+      local in_range = client:request_sync('textDocument/codeAction', {
+        textDocument = { uri = uri },
+        range = { start = { line = 1, character = 2 }, ['end'] = { line = 1, character = 8 } },
+        context = { diagnostics = {} },
+      }, TIMEOUT, buf)
+      h.ok(in_range ~= nil and in_range.err == nil, 'in-range request failed: ' .. vim.inspect(in_range))
+      h.equal(#in_range.result, 1, 'expected one quick fix in range, got ' .. vim.inspect(in_range.result))
+      h.equal(in_range.result[1].title, "Rename 'unused' to '_unused'")
+      stop(client_id)
     end)
   end)
 end)
