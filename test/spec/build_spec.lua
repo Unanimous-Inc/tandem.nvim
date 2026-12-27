@@ -147,6 +147,39 @@ h.describe('tandem build', function()
       end)
     end)
   end)
+
+  h.it('reports a non-zero build exit', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler = fake_compiler(dir, '#!/bin/sh\nprintf "error: nope\\n" >&2\nexit 1\n')
+        tandem.config.compiler = compiler
+        local path = helpers.write(dir .. '/app.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        local messages = {}
+        local original = vim.notify
+        vim.notify = function(msg, level)
+          messages[#messages + 1] = { msg = msg, level = level }
+        end
+        local ok, err = pcall(function()
+          local job = tandem.build(buf)
+          h.ok(type(job) == 'number' and job > 0, 'expected a job id, got ' .. vim.inspect(job))
+          vim.fn.jobwait({ job }, 5000)
+          local ready = helpers.wait_for(function()
+            return #messages > 0
+          end, 5000)
+          h.ok(ready, 'expected a build failure notification')
+          h.contains(messages[1].msg, 'TandemBuild exited 1')
+          h.equal(messages[1].level, vim.log.levels.ERROR)
+        end)
+        vim.notify = original
+        if not ok then
+          error(err, 0)
+        end
+        close_quickfix()
+      end)
+    end)
+  end)
 end)
 
 h.run()
