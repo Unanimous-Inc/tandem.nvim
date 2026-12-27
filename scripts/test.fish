@@ -13,6 +13,10 @@
 
 set -l here (realpath (dirname (status filename)))
 set -l root (realpath $here/..)
+if contains -- -h $argv; or contains -- --help $argv
+    echo "usage: scripts/test.fish [FILTER]"
+    exit 0
+end
 set -l filter $argv[1]
 
 if not test -f $root/parser/tandem.so
