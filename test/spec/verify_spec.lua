@@ -45,6 +45,16 @@ h.describe('scripts/verify.fish', function()
       h.contains(result.stdout, 'filetype:      tdm')
     end)
   end)
+
+  h.it('fails with a clear message when the file does not exist', function()
+    helpers.with_tempdir(function(dir)
+      local result = vim
+        .system({ 'fish', root .. '/scripts/verify.fish', dir .. '/missing.tdm' }, { text = true })
+        :wait()
+      h.equal(result.code, 2)
+      h.contains(result.stderr, 'no such file')
+    end)
+  end)
 end)
 
 h.run()

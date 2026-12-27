@@ -21,6 +21,10 @@ if test (count $argv) -lt 1
 end
 
 set -l file (realpath $argv[1])
+if test -z "$file"; or not test -f "$file"
+    echo "verify: no such file: $argv[1]" >&2
+    exit 2
+end
 set -l clean 0
 if contains -- --clean $argv
     set clean 1
