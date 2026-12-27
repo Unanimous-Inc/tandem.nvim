@@ -72,6 +72,10 @@
   `--help`, and rejects unknown options and extra arguments.
 - `format_on_save = false` removes the save hook and its augroup from open
   Tandem buffers, and the augroup is removed when the buffer is deleted.
+- `:TandemInfo` now reports the compiler path (`missing` when none is found),
+  where the formatter came from, and the language server state and command.
+  The line is built by `tandem.info()` and `tandem.info_string()`, so the
+  fields can be read without parsing the printed text.
 
 ## v0.1.0
 
