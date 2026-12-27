@@ -18,20 +18,27 @@ set -l root (realpath $here/..)
 set -l treesitter
 set -l check 0
 
-for i in (seq (count $argv))
-    switch $argv[$i]
+set -l i 1
+while test $i -le (count $argv)
+    set -l arg $argv[$i]
+    switch $arg
         case --treesitter
-            if test (count $argv) -lt (math $i + 1)
+            if test $i -ge (count $argv)
                 echo "sync-queries: --treesitter needs a path" >&2
                 exit 2
             end
             set treesitter (realpath $argv[(math $i + 1)] 2>/dev/null)
+            set i (math $i + 1)
         case --check
             set check 1
         case -h --help
             printf 'Usage: scripts/sync-queries.fish [--treesitter PATH] [--check]\n'
             exit 0
+        case '*'
+            echo "sync-queries: unknown option: $arg" >&2
+            exit 2
     end
+    set i (math $i + 1)
 end
 
 if test -z "$treesitter"
