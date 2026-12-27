@@ -852,6 +852,7 @@ class Server {
               hoverProvider: true,
               definitionProvider: true,
               referencesProvider: true,
+              renameProvider: { prepareProvider: true },
               documentSymbolProvider: true,
               signatureHelpProvider: { triggerCharacters: ['(', ','] },
               inlayHintProvider: true,
@@ -913,6 +914,14 @@ class Server {
       }
       case 'textDocument/references': {
         this.send({ id, result: this.references(params) });
+        return;
+      }
+      case 'textDocument/prepareRename': {
+        this.send({ id, result: this.prepareRename(params) });
+        return;
+      }
+      case 'textDocument/rename': {
+        this.send({ id, result: this.rename(params) });
         return;
       }
       case 'textDocument/documentSymbol': {
@@ -1182,6 +1191,83 @@ class Server {
       }
     }
     return locations;
+  }
+
+  prepareRename(params) {
+    const uri = params && params.textDocument ? params.textDocument.uri : null;
+    const position = params && params.position ? params.position : null;
+    if (!uri || !position) return null;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const token = tokenAtPosition(analysis.tokens, position);
+    if (!token || token.type !== 'identifier') return null;
+    const found = this.resolveSymbol(uri, analysis, token);
+    if (!found) return null;
+    return { range: tokenRange(token), placeholder: token.text };
+  }
+
+  rename(params) {
+    const uri = params && params.textDocument ? params.textDocument.uri : null;
+    const position = params && params.position ? params.position : null;
+    const newName = params && typeof params.newName === 'string' ? params.newName : null;
+    if (!uri || !position || !newName) return null;
+    if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(newName)) return null;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const token = tokenAtPosition(analysis.tokens, position);
+    if (!token || token.type !== 'identifier') return null;
+    const cache = new Map();
+    const found = this.resolveSymbol(uri, analysis, token, cache);
+    if (!found) return null;
+    const imported = analysis.imports.get(token.text);
+    const currentFileOnly =
+      !!imported && (imported.kind === 'default' || imported.importedName !== token.text);
+    const changes = {};
+    const seen = new Set();
+    const add = (targetUri, t) => {
+      const key = `${targetUri}:${t.line}:${t.character}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      if (!changes[targetUri]) changes[targetUri] = [];
+      changes[targetUri].push({ range: tokenRange(t), newText: newName });
+    };
+    for (const t of analysis.tokens) {
+      if (t.type !== 'identifier') continue;
+      const resolved = this.resolveSymbol(uri, analysis, t, cache);
+      if (!sameSymbol(resolved, found)) continue;
+      add(uri, t);
+    }
+    if (!currentFileOnly && found.uri !== uri) {
+      const targetFile = filePath(found.uri);
+      let targetAnalysis = targetFile ? cache.get(targetFile) : null;
+      if (!targetAnalysis && targetFile) {
+        try {
+          targetAnalysis = analyzeDocument(fs.readFileSync(targetFile, 'utf8'));
+          cache.set(targetFile, targetAnalysis);
+        } catch {
+          targetAnalysis = null;
+        }
+      }
+      if (targetAnalysis) {
+        for (const t of targetAnalysis.tokens) {
+          if (t.type !== 'identifier') continue;
+          const resolved = this.resolveSymbol(found.uri, targetAnalysis, t, cache);
+          if (!sameSymbol(resolved, found)) continue;
+          add(found.uri, t);
+        }
+      }
+    }
+    for (const targetUri of Object.keys(changes)) {
+      changes[targetUri].sort(
+        (a, b) =>
+          a.range.start.line - b.range.start.line ||
+          a.range.start.character - b.range.start.character
+      );
+    }
+    if (Object.keys(changes).length === 0) return null;
+    return { changes };
   }
 
   documentSymbols(params) {
