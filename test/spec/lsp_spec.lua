@@ -1099,6 +1099,21 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('returns an empty list for document symbols of an empty file', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/empty.tdm', { '' })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/documentSymbol', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentSymbol request failed: ' .. vim.inspect(response))
+      h.equal(#response.result, 0)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
