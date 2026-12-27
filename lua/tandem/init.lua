@@ -229,8 +229,8 @@ function M.attach(buf)
   register_conform()
   M.start_lsp(buf)
 
+  local group = vim.api.nvim_create_augroup('tandem_format_' .. buf, { clear = true })
   if M.config.format_on_save then
-    local group = vim.api.nvim_create_augroup('tandem_format_' .. buf, { clear = true })
     vim.api.nvim_create_autocmd('BufWritePre', {
       group = group,
       buffer = buf,
