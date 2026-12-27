@@ -6,6 +6,11 @@
   buffer options, parser and query loading, formatter discovery and
   `format_buffer`, `tdm-lsp` diagnostics and formatting, `:checkhealth tandem`,
   the user commands, `scripts/verify.fish` and `scripts/install.fish`.
+- indentation now loads: `indentexpr` pointed at `tandem.indent`, which did not
+  exist, so `=` and new lines never indented. The expression lives in
+  `lua/tandem/indent.lua` and matches `tandem fmt` for `} else {`, switch case
+  bodies, arrow blocks, destructuring, block comments, template literals,
+  strings and regular expressions.
 
 ## v0.1.0
 
