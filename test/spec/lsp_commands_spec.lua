@@ -1,0 +1,78 @@
+local h = require('test.harness')
+local helpers = require('test.helpers')
+
+local root = vim.g.tandem_test_root
+local NODE = vim.fn.exepath('node')
+local TIMEOUT = 30000
+
+local function fake_tandem(dir)
+  return helpers.executable(dir .. '/fake-tandem', '#!/bin/sh\nexit 0\n')
+end
+
+local function with_env(vars, fn)
+  local saved = {}
+  for key, value in pairs(vars) do
+    saved[key] = vim.env[key]
+    vim.env[key] = value
+  end
+  local ok, err = xpcall(fn, debug.traceback)
+  for key, _ in pairs(saved) do
+    vim.env[key] = saved[key]
+  end
+  if not ok then
+    error(err, 0)
+  end
+end
+
+local function with_lsp_config(fn)
+  local tandem = require('tandem')
+  local saved_lsp = tandem.config.lsp
+  local saved_command = tandem.config.lsp_command
+  local saved_bin = vim.env.TANDEM_BIN
+  local ok, err = xpcall(fn, debug.traceback)
+  tandem.config.lsp = saved_lsp
+  tandem.config.lsp_command = saved_command
+  vim.env.TANDEM_BIN = saved_bin
+  if not ok then
+    error(err, 0)
+  end
+end
+
+local function stop_all()
+  for _, client in ipairs(vim.lsp.get_clients({ name = 'tdm-lsp' })) do
+    client:stop(true)
+  end
+end
+
+local function open_with_lsp(dir, path)
+  vim.env.TANDEM_BIN = fake_tandem(dir)
+  local tandem = require('tandem')
+  tandem.config.lsp = true
+  tandem.config.lsp_command = { NODE, root .. '/bin/tdm-lsp.mjs' }
+  local buf = helpers.open(path)
+  local started = helpers.wait_for(function()
+    return #vim.lsp.get_clients({ bufnr = buf, name = 'tdm-lsp' }) > 0
+  end, TIMEOUT)
+  h.ok(started, 'client did not start')
+  return buf, vim.lsp.get_clients({ bufnr = buf, name = 'tdm-lsp' })[1]
+end
+
+h.describe('tandem lsp commands', function()
+  h.it('stops the tdm-lsp client attached to a buffer', function()
+    with_lsp_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local path = helpers.write(dir .. '/app.tdm', { 'fn main(): void {}' })
+        local buf = open_with_lsp(dir, path)
+        h.ok(tandem.stop_lsp(buf), 'expected stop_lsp to report a stopped client')
+        local stopped = helpers.wait_for(function()
+          return #vim.lsp.get_clients({ bufnr = buf, name = 'tdm-lsp' }) == 0
+        end, TIMEOUT)
+        h.ok(stopped, 'client did not stop')
+        stop_all()
+      end)
+    end)
+  end)
+end)
+
+h.run()
