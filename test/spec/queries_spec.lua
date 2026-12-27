@@ -1,0 +1,75 @@
+local h = require('test.harness')
+local helpers = require('test.helpers')
+
+local SAMPLE = {
+  '// a comment',
+  '/* a block comment */',
+  'const answer: number = 42;',
+  'fn greet(name: string): string {',
+  '  if (name == "world") {',
+  '    return "hello, " + name;',
+  '  }',
+  '  return name;',
+  '}',
+  'class Greeter {',
+  '  prefix: string = "hi";',
+  '  greet(name: string): string { return this.prefix + name; }',
+  '}',
+}
+
+h.describe('tree-sitter parser and queries', function()
+  h.it('loads the tandem parser', function()
+    local ok, err = pcall(vim.treesitter.language.add, 'tandem')
+    h.ok(ok, 'parser did not load: ' .. tostring(err))
+  end)
+
+  for _, name in ipairs({ 'highlights', 'folds', 'injections' }) do
+    h.it('loads the ' .. name .. ' query', function()
+      local query, err = vim.treesitter.query.get('tandem', name)
+      h.ok(query ~= nil, name .. ' query missing: ' .. tostring(err))
+    end)
+  end
+
+  h.it('highlights keywords, types, strings, numbers and comments', function()
+    helpers.with_tempdir(function(dir)
+      local path = helpers.write(dir .. '/sample.tdm', SAMPLE)
+      local buf = helpers.open(path)
+      local parser = vim.treesitter.get_parser(buf, 'tandem')
+      local root = parser:parse()[1]:root()
+      h.ok(not root:has_error(), 'the sample should parse without errors')
+      local query = assert(vim.treesitter.query.get('tandem', 'highlights'))
+      local seen = {}
+      for id, _ in query:iter_captures(root, buf, 0, -1) do
+        seen[query.captures[id]] = true
+      end
+      for _, capture in ipairs({ 'keyword', 'type', 'string', 'number', 'comment', 'function' }) do
+        h.ok(
+          seen[capture],
+          'expected a @' .. capture .. ' capture; saw ' .. vim.inspect(vim.tbl_keys(seen))
+        )
+      end
+    end)
+  end)
+
+  h.it('folds blocks and literals', function()
+    helpers.with_tempdir(function(dir)
+      local path = helpers.write(dir .. '/sample.tdm', SAMPLE)
+      local buf = helpers.open(path)
+      local parser = vim.treesitter.get_parser(buf, 'tandem')
+      local root = parser:parse()[1]:root()
+      local query = assert(vim.treesitter.query.get('tandem', 'folds'))
+      local folds = 0
+      for _ in query:iter_matches(root, buf, 0, -1) do
+        folds = folds + 1
+      end
+      h.ok(folds >= 2, 'expected at least two fold regions, got ' .. folds)
+    end)
+  end)
+
+  h.it('ships an injections query with no injections', function()
+    local query = assert(vim.treesitter.query.get('tandem', 'injections'))
+    h.equal(#query.captures, 0)
+  end)
+end)
+
+h.run()
