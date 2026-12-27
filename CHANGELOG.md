@@ -17,6 +17,11 @@
   with their kinds and ranges, with function parameters as children. An
   `extern fn` no longer produces a duplicate declaration. `scripts/verify.fish`
   now prints the capabilities `tdm-lsp` advertises.
+- `tdm-lsp` advertises `signatureHelpProvider` and answers
+  `textDocument/signatureHelp` inside a function call: it shows the callee's
+  signature and the active parameter, counting commas at the call's own nesting
+  level, for local, imported and `extern` functions. It returns nothing outside
+  a call or for a non-function callee.
 - `tdm-lsp` advertises `codeActionProvider` and answers
   `textDocument/codeAction` with quick fixes: an `unused-binding` warning
   renames the binding to `_name` (the lint skips names that start with an
