@@ -44,9 +44,15 @@ local function with_config(fn)
   local tandem = require('tandem')
   local saved = vim.deepcopy(tandem.config)
   local saved_path = vim.env.PATH
+  local saved_home = vim.env.HOME
+  local saved_bin = vim.env.TANDEM_BIN
+  local saved_g = vim.g.tandem_bin
   local ok, err = xpcall(fn, debug.traceback)
   tandem.config = saved
   vim.env.PATH = saved_path
+  vim.env.HOME = saved_home
+  vim.env.TANDEM_BIN = saved_bin
+  vim.g.tandem_bin = saved_g
   if not ok then
     error(err, 0)
   end
@@ -178,6 +184,26 @@ h.describe(':checkhealth tandem', function()
         if not ok then
           error(err, 0)
         end
+      end)
+    end)
+  end)
+
+  h.it('reports a missing compiler with the fix', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local empty = dir .. '/empty'
+        vim.fn.mkdir(empty, 'p')
+        tandem.config.compiler = nil
+        tandem.config.formatter = nil
+        tandem.config.lsp_command = nil
+        vim.g.tandem_bin = nil
+        with_env({ HOME = dir, PATH = empty, TANDEM_BIN = '' }, function()
+          local calls = capture_health()
+          h.ok(find(calls, 'error', 'tandem compiler not found'), 'expected an error line for the missing compiler')
+          h.ok(find(calls, 'info', 'fix: '), 'expected a fix line for the missing compiler')
+          h.ok(find(calls, 'ok', 'formatter: ' .. root .. '/bin/tdm-fmt'), 'expected the bundled formatter to be reported')
+        end)
       end)
     end)
   end)
