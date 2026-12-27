@@ -80,6 +80,11 @@
   separately from a missing parser, includes the load error, and names
   `$TANDEM_FMT` and `setup({ formatter = ... })` as the formatter fix instead
   of pointing at `$TANDEM_BIN`.
+- the query copies are synced from tandem-treesitter main (`6f6f509`):
+  `kind`/`is` operators, qualified types, `get`/`set` accessors, shorthand
+  pattern bindings, `extern` declarations, `unsafe` blocks, interface
+  parameter markers, and folds for object/array patterns and interface/extern
+  parameter lists.
 
 ## v0.1.0
 
