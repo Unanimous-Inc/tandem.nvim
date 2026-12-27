@@ -145,6 +145,17 @@ h.describe('user commands', function()
       h.contains(text, 'formatter_source=from setup()')
     end)
   end)
+
+  h.it('tandem.info() reports the configured language server command', function()
+    with_config(function()
+      local tandem = require('tandem')
+      tandem.config.lsp = true
+      tandem.config.lsp_command = { 'node', '/tmp/tdm-lsp.mjs' }
+      local info = tandem.info()
+      h.equal(info.lsp_command, 'node /tmp/tdm-lsp.mjs')
+      h.equal(info.lsp, 'not started')
+    end)
+  end)
 end)
 
 h.run()
