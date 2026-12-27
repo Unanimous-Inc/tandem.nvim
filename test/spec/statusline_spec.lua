@@ -98,6 +98,21 @@ h.describe('tandem.statusline', function()
       end)
     end)
   end)
+
+  h.it('reports a missing compiler', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local _, formatter = fake_tools(dir)
+        tandem.config.lsp = false
+        tandem.config.compiler = dir .. '/missing-tandem'
+        tandem.config.formatter = { formatter }
+        local path = helpers.write(dir .. '/sample.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        h.equal(tandem.statusline(buf), 'tdm fmt !compiler')
+      end)
+    end)
+  end)
 end)
 
 h.run()
