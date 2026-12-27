@@ -2458,6 +2458,24 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('returns an empty list for a file with no imports', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void {}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/documentLink', {
+        textDocument = { uri = uri },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'documentLink request failed: ' .. vim.inspect(response))
+      h.equal(#response.result, 0)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
