@@ -1448,6 +1448,35 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('returns inlay hints for an imported function', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number, scale: number): number { return r * scale; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area } from "./lib/geometry.tdm";',
+        'println(area(2, 3));',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/inlayHint', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        range = { start = { line = 0, character = 0 }, ['end'] = { line = 100, character = 0 } },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'inlayHint request failed: ' .. vim.inspect(response))
+      local hints = response.result
+      h.equal(#hints, 2, 'expected two parameter hints, got ' .. vim.inspect(hints))
+      h.equal(hints[1].position.line, 1)
+      h.equal(hints[1].position.character, 13)
+      h.equal(hints[1].label, 'r:')
+      h.equal(hints[2].position.line, 1)
+      h.equal(hints[2].position.character, 16)
+      h.equal(hints[2].label, 'scale:')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
