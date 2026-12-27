@@ -2126,7 +2126,7 @@ h.describe('tdm-lsp', function()
       local uri = vim.uri_from_bufnr(buf)
       local response = client:request_sync('textDocument/completion', {
         textDocument = { uri = uri },
-        position = { line = 0, character = 27 },
+        position = { line = 0, character = 39 },
       }, TIMEOUT, buf)
       h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
       local result = response.result
