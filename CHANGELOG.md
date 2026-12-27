@@ -76,6 +76,10 @@
   where the formatter came from, and the language server state and command.
   The line is built by `tandem.info()` and `tandem.info_string()`, so the
   fields can be read without parsing the printed text.
+- `:checkhealth tandem` reports a parser file that exists but fails to load
+  separately from a missing parser, includes the load error, and names
+  `$TANDEM_FMT` and `setup({ formatter = ... })` as the formatter fix instead
+  of pointing at `$TANDEM_BIN`.
 
 ## v0.1.0
 

@@ -73,6 +73,16 @@ local function with_env(vars, fn)
   end
 end
 
+local function with_parser_add(impl, fn)
+  local original = vim.treesitter.language.add
+  vim.treesitter.language.add = impl
+  local ok, err = xpcall(fn, debug.traceback)
+  vim.treesitter.language.add = original
+  if not ok then
+    error(err, 0)
+  end
+end
+
 local function fake_tools(dir)
   local compiler = helpers.executable(dir .. '/tandem', '#!/bin/sh\necho "tandem 9.9.9"\n')
   local formatter = helpers.executable(dir .. '/tdm-fmt', '#!/bin/sh\ncat\n')
@@ -115,6 +125,11 @@ h.describe(':checkhealth tandem', function()
         local calls = capture_health()
         h.ok(find(calls, 'error', 'formatter not executable'), 'expected an error line for the formatter')
         h.ok(find(calls, 'info', 'fix: '), 'expected a fix line for the formatter')
+        h.ok(find(calls, 'info', '$TANDEM_FMT'), 'expected the formatter fix to name $TANDEM_FMT')
+        h.ok(
+          find(calls, 'info', 'setup({ formatter'),
+          'expected the formatter fix to name setup({ formatter = ... })'
+        )
       end)
     end)
   end)
@@ -280,6 +295,44 @@ h.describe(':checkhealth tandem', function()
           local calls = capture_health()
           h.ok(find(calls, 'ok', 'tdm-lsp: tdm-lsp'), 'expected the language server line to be ok')
           h.equal(find(calls, 'error', 'tdm-lsp needs node'), nil, 'node is executable, so no error')
+        end)
+      end)
+    end)
+  end)
+
+  h.it('reports a parser file that exists but fails to load', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler, formatter = fake_tools(dir)
+        tandem.config.compiler = compiler
+        tandem.config.formatter = { formatter }
+        tandem.config.lsp_command = { 'node', root .. '/bin/tdm-lsp.mjs' }
+        with_parser_add(function()
+          error('ABI mismatch')
+        end, function()
+          local calls = capture_health()
+          h.ok(find(calls, 'error', 'parser found but failed to load'), 'expected a load-failure line')
+          h.ok(find(calls, 'error', 'ABI mismatch'), 'expected the load error to be named')
+        end)
+      end)
+    end)
+  end)
+
+  h.it('names the parser fix when the parser file fails to load', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler, formatter = fake_tools(dir)
+        tandem.config.compiler = compiler
+        tandem.config.formatter = { formatter }
+        tandem.config.lsp_command = { 'node', root .. '/bin/tdm-lsp.mjs' }
+        with_parser_add(function()
+          error('ABI mismatch')
+        end, function()
+          local calls = capture_health()
+          h.ok(find(calls, 'info', 'rebuild the parser'), 'expected the parser fix to say to rebuild')
+          h.ok(find(calls, 'info', 'scripts/install.fish'), 'expected the parser fix to name install.fish')
         end)
       end)
     end)

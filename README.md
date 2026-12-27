@@ -101,8 +101,10 @@ queries and starts tree-sitter itself.
 
 `:checkhealth tandem` prints one line per requirement — filetype, parser,
 queries, formatter, language server, compiler — and every failing line names
-the fix. It reports a missing or non-executable compiler, a `tandem --version`
+the fix. It reports a parser file that exists but fails to load separately from
+a missing parser, a missing or non-executable compiler, a `tandem --version`
 that fails, and a `tdm-lsp` that needs `node` when `node` is not executable.
+The formatter fix names `$TANDEM_FMT` and `setup({ formatter = ... })`.
 
 Formatting an already-formatted buffer leaves it untouched. If the formatter
 cannot be run, produces no output, or exits non-zero, `:TandemFormat` and `gq`

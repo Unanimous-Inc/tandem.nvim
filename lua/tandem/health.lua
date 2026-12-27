@@ -34,6 +34,13 @@ local function needs_node(command)
   return false
 end
 
+local function parser_status()
+  local loaded, err = pcall(vim.treesitter.language.add, 'tandem')
+  local files = vim.fn.globpath(vim.o.runtimepath, 'parser/tandem.*', true, true)
+  local file = files ~= nil and files[1] or nil
+  return loaded, file, err
+end
+
 function M.check()
   local tandem = require('tandem')
 
@@ -50,17 +57,24 @@ function M.check()
   )
 
   -- 2. parser
-  local parser_ok = pcall(vim.treesitter.language.add, 'tandem')
-  local parser_file = vim.fn.globpath(vim.o.runtimepath, 'parser/tandem.*', true, true)
-  parser_ok = parser_ok and parser_file ~= nil and #parser_file > 0
-  report(
-    parser_ok,
-    parser_ok and ('parser found: ' .. parser_file[1])
-      or 'parser/tandem.so not found: no highlighting, folding or indent queries',
-    'run scripts/install.fish (it builds the parser with cc), or copy parser/tandem.so into '
-      .. vim.fn.stdpath('data')
-      .. '/site/parser/'
-  )
+  local parser_ok, parser_file, parser_err = parser_status()
+  if parser_ok and parser_file then
+    report(true, 'parser found: ' .. parser_file)
+  elseif parser_file then
+    report(
+      false,
+      'parser found but failed to load: ' .. tostring(parser_err),
+      'rebuild the parser with scripts/install.fish; it may be built for another Neovim ABI'
+    )
+  else
+    report(
+      false,
+      'parser/tandem.so not found: no highlighting, folding or indent queries',
+      'run scripts/install.fish (it builds the parser with cc), or copy parser/tandem.so into '
+        .. vim.fn.stdpath('data')
+        .. '/site/parser/'
+    )
+  end
 
   -- 3. queries
   for _, name in ipairs({ 'highlights', 'folds', 'injections' }) do
@@ -81,7 +95,7 @@ function M.check()
     formatter_ok,
     formatter_ok and ('formatter: ' .. table.concat(formatter, ' ') .. ' (' .. tandem.formatter_source() .. ')')
       or ('formatter not executable: ' .. table.concat(formatter, ' ')),
-    'set $TANDEM_BIN or vim.g.tandem_bin to the tandem binary, or put tdm-fmt on $PATH'
+    'put tdm-fmt on $PATH, set $TANDEM_FMT, or set setup({ formatter = ... })'
   )
 
   -- 5. the language server
