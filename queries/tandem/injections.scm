@@ -1,4 +1,4 @@
-; Copied verbatim from Unanimous-Inc/tandem-treesitter queries/injections.scm.
+; Copied from Unanimous-Inc/tandem-treesitter queries/injections.scm.
 ; Edit it there and re-run scripts/sync-queries.fish; this copy is what Neovim loads.
 ; Injections for Tandem.
 ;
