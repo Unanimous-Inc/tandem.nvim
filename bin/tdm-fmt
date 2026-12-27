@@ -41,7 +41,11 @@ if test -z "$tmp"; or not test -f "$tmp"
     echo "tdm-fmt: cannot create a scratch file" >&2
     exit 2
 end
-cat >$tmp
+if not cat >$tmp
+    echo "tdm-fmt: cannot write the scratch file: $tmp" >&2
+    rm -f $tmp
+    exit 2
+end
 $bin fmt $tmp
 set -l fmt_status $status
 if test $fmt_status -eq 0
