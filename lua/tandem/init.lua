@@ -180,7 +180,11 @@ end
 local started = {}
 
 function M.start_lsp(buf)
-  if not M.config.lsp or started[buf] then
+  if not M.config.lsp then
+    return
+  end
+  local existing = started[buf]
+  if existing and vim.lsp.get_client_by_id(existing) then
     return
   end
   local command = M.lsp_command()
@@ -191,8 +195,7 @@ function M.start_lsp(buf)
   if name == '' then
     return
   end
-  started[buf] = true
-  vim.lsp.start({
+  started[buf] = vim.lsp.start({
     name = 'tdm-lsp',
     cmd = command,
     root_dir = compat.fs_root(buf, { '.git', 'package.tdm' }) or vim.fs.dirname(name),
