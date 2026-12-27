@@ -108,6 +108,32 @@ h.describe('formatter discovery', function()
   end)
 end)
 
+h.describe('conform registration', function()
+  h.it('registers a formatter path string with conform', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local formatter = helpers.executable(dir .. '/fmt', '#!/bin/sh\ncat\n')
+        tandem.config.lsp = false
+        tandem.config.formatter = formatter
+        local saved = package.loaded.conform
+        package.loaded.conform = { formatters = {} }
+        local path = helpers.write(dir .. '/sample.tdm', { 'fn main(): void {}' })
+        local ok, err = pcall(helpers.open, path)
+        local registered = package.loaded.conform.formatters.tandem
+        package.loaded.conform = saved
+        if not ok then
+          error(err, 0)
+        end
+        h.ok(registered ~= nil, 'expected conform.formatters.tandem')
+        h.equal(registered.command, formatter)
+        h.equal(registered.args, {})
+        h.equal(registered.stdin, true)
+      end)
+    end)
+  end)
+end)
+
 h.describe('format_buffer', function()
   h.it('replaces the buffer with the formatter output and keeps the cursor', function()
     with_config(function()
