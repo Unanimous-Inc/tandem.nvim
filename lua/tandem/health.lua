@@ -87,9 +87,15 @@ function M.check()
     )
   end
 
-  -- 6. what the compiler says about itself
+  -- 6. the compiler itself
   local bin = tandem.compiler_path()
-  if bin then
+  if not bin then
+    report(
+      false,
+      'tandem compiler not found: formatting and diagnostics cannot run',
+      'set $TANDEM_BIN, put tandem on $PATH, or set setup({ compiler = ... })'
+    )
+  else
     local version = vim.fn.system({ bin, '--version' })
     compat.health_info('- tandem: ' .. vim.trim(version or 'unknown') .. ' (' .. bin .. ')')
   end
