@@ -354,6 +354,31 @@ function M.test_command(buf, args)
   return command, cwd
 end
 
+local function diagnostic_command(kind, buf, args)
+  local file, err = saved_buffer_file(buf)
+  if not file then
+    return nil, err
+  end
+  local compiler, compiler_err = compiler_or_error()
+  if not compiler then
+    return nil, compiler_err
+  end
+  local command = { compiler, kind }
+  for _, arg in ipairs(args or {}) do
+    command[#command + 1] = arg
+  end
+  command[#command + 1] = file
+  return command
+end
+
+function M.check_command(buf, args)
+  return diagnostic_command('check', buf, args)
+end
+
+function M.lint_command(buf, args)
+  return diagnostic_command('lint', buf, args)
+end
+
 local function quickfix_item(line)
   local file, lnum, col, text = line:match('^(.-):(%d+):(%d+): (.*)$')
   if file then
