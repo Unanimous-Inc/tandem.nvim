@@ -22,10 +22,17 @@ if not test -f $root/parser/tandem.so
     else if test -d $root/../tandem-treesitter
         set treesitter (realpath $root/../tandem-treesitter)
     end
-    if test -n "$treesitter"; and test -f $treesitter/src/parser.c; and command -q cc
+    set -l cc
+    for candidate in cc gcc clang
+        if command -q $candidate
+            set cc (command -s $candidate)
+            break
+        end
+    end
+    if test -n "$treesitter"; and test -f $treesitter/src/parser.c; and test -n "$cc"
         echo "building parser/tandem.so from $treesitter"
         mkdir -p $root/parser
-        cc -O2 -fPIC -shared -I $treesitter/src $treesitter/src/parser.c -o $root/parser/tandem.so
+        $cc -O2 -fPIC -shared -I $treesitter/src $treesitter/src/parser.c -o $root/parser/tandem.so
     end
 end
 
