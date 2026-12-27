@@ -102,6 +102,29 @@ h.describe('user commands', function()
       end)
     end)
   end)
+
+  h.it(':TandemInfo reports a missing compiler', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local empty = dir .. '/empty'
+        vim.fn.mkdir(empty, 'p')
+        tandem.config.lsp = false
+        tandem.config.compiler = nil
+        tandem.config.formatter = nil
+        vim.g.tandem_bin = nil
+        with_env({ HOME = dir, PATH = empty, TANDEM_BIN = '' }, function()
+          local path = helpers.write(dir .. '/sample.tdm', { 'fn main(): void {}' })
+          helpers.open(path)
+          vim.cmd('messages clear')
+          vim.cmd('TandemInfo')
+          local messages = vim.fn.execute('messages')
+          h.contains(messages, 'compiler=missing')
+          h.contains(messages, 'formatter_source=bundled with the plugin')
+        end)
+      end)
+    end)
+  end)
 end)
 
 h.run()
