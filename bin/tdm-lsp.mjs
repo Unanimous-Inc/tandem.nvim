@@ -41,6 +41,16 @@ function filePath(uri) {
   }
 }
 
+function isExecutableFile(file) {
+  try {
+    if (!fs.statSync(file).isFile()) return false;
+    fs.accessSync(file, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function resolveTandem() {
   if (process.env.TANDEM_BIN) return process.env.TANDEM_BIN;
   const found = spawnSync('sh', ['-c', 'command -v tandem'], { encoding: 'utf8' });
@@ -52,7 +62,7 @@ function resolveTandem() {
     path.join(home, 'tandem/bin/tandem'),
   ];
   for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) return candidate;
+    if (isExecutableFile(candidate)) return candidate;
   }
   return 'tandem';
 }
