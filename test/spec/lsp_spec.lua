@@ -1114,6 +1114,245 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('advertises signature help', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', SAMPLE)
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local advertised = helpers.wait_for(function()
+        return client.server_capabilities.signatureHelpProvider ~= nil
+      end, TIMEOUT)
+      h.ok(advertised, 'tdm-lsp did not advertise signatureHelpProvider')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('answers signature help for a local function call', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number {',
+        '  return a + b;',
+        '}',
+        'const value = add(1, 2);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local function signature(line, character)
+        local response = client:request_sync('textDocument/signatureHelp', {
+          textDocument = { uri = uri },
+          position = { line = line, character = character },
+        }, TIMEOUT, buf)
+        h.ok(response ~= nil and response.err == nil, 'signatureHelp request failed: ' .. vim.inspect(response))
+        return response.result
+      end
+      local first = signature(3, 18)
+      h.ok(first ~= nil, 'signature help returned nil')
+      h.equal(#first.signatures, 1)
+      h.equal(first.signatures[1].label, 'fn add(a: number, b: number): number')
+      h.equal(#first.signatures[1].parameters, 2)
+      h.equal(first.signatures[1].parameters[1].label, 'a: number')
+      h.equal(first.signatures[1].parameters[2].label, 'b: number')
+      h.equal(first.activeSignature, 0)
+      h.equal(first.activeParameter, 0)
+      local second = signature(3, 21)
+      h.ok(second ~= nil, 'signature help returned nil on the second argument')
+      h.equal(second.activeParameter, 1)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('answers signature help for the innermost nested call', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn inner(x: number, y: number): number { return x + y; }',
+        'fn outer(a: number, b: number): number { return a + b; }',
+        'const value = outer(inner(1, 2), 3);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local function signature(line, character)
+        local response = client:request_sync('textDocument/signatureHelp', {
+          textDocument = { uri = uri },
+          position = { line = line, character = character },
+        }, TIMEOUT, buf)
+        h.ok(response ~= nil and response.err == nil, 'signatureHelp request failed: ' .. vim.inspect(response))
+        return response.result
+      end
+      local inner = signature(2, 29)
+      h.ok(inner ~= nil, 'signature help returned nil for the inner call')
+      h.equal(inner.signatures[1].label, 'fn inner(x: number, y: number): number')
+      h.equal(inner.activeParameter, 1)
+      local outer = signature(2, 33)
+      h.ok(outer ~= nil, 'signature help returned nil for the outer call')
+      h.equal(outer.signatures[1].label, 'fn outer(a: number, b: number): number')
+      h.equal(outer.activeParameter, 1)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('answers signature help for an imported function', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number, scale: number): number { return r * scale; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area } from "./lib/geometry.tdm";',
+        'println(area(2, 3));',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/signatureHelp', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 1, character = 16 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'signatureHelp request failed: ' .. vim.inspect(response))
+      local help = response.result
+      h.ok(help ~= nil, 'signature help returned nil for the imported function')
+      h.equal(help.signatures[1].label, 'fn area(r: number, scale: number): number')
+      h.equal(help.signatures[1].parameters[1].label, 'r: number')
+      h.equal(help.signatures[1].parameters[2].label, 'scale: number')
+      h.equal(help.activeParameter, 1)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('answers signature help for an extern function', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'extern fn puts(s: string): void;',
+        'fn main(): void {',
+        '  puts("hi");',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/signatureHelp', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 2, character = 8 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'signatureHelp request failed: ' .. vim.inspect(response))
+      local help = response.result
+      h.ok(help ~= nil, 'signature help returned nil for the extern function')
+      h.equal(help.signatures[1].label, 'extern fn puts(s: string): void')
+      h.equal(help.signatures[1].parameters[1].label, 's: string')
+      h.equal(help.activeParameter, 0)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns nil for signature help outside a call', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number { return a + b; }',
+        'const value = add(1, 2);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/signatureHelp', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 1, character = 14 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'signatureHelp request failed: ' .. vim.inspect(response))
+      h.equal(response.result, nil)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns nil for signature help on an unknown callee', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void {',
+        '  missing(1);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/signatureHelp', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 1, character = 10 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'signatureHelp request failed: ' .. vim.inspect(response))
+      h.equal(response.result, nil)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns nil for signature help on a non-function callee', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'const value = 1;',
+        'fn main(): void {',
+        '  value(1);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/signatureHelp', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 2, character = 8 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'signatureHelp request failed: ' .. vim.inspect(response))
+      h.equal(response.result, nil)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('answers signature help for a function with no parameters', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn greet(): void {',
+        '  return;',
+        '}',
+        'fn main(): void {',
+        '  greet();',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/signatureHelp', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 4, character = 8 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'signatureHelp request failed: ' .. vim.inspect(response))
+      local help = response.result
+      h.ok(help ~= nil, 'signature help returned nil for a no-argument call')
+      h.equal(help.signatures[1].label, 'fn greet(): void')
+      h.equal(#help.signatures[1].parameters, 0)
+      h.equal(help.activeParameter, 0)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns nil for signature help after the call closes', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number { return a + b; }',
+        'const value = add(1, 2);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/signatureHelp', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 1, character = 23 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'signatureHelp request failed: ' .. vim.inspect(response))
+      h.equal(response.result, nil)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()

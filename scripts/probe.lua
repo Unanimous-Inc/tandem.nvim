@@ -151,6 +151,7 @@ else
       'definitionProvider',
       'referencesProvider',
       'documentSymbolProvider',
+      'signatureHelpProvider',
       'codeActionProvider',
       'documentFormattingProvider',
     }) do

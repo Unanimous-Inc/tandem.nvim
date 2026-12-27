@@ -661,6 +661,76 @@ function declarationRange(text, starts, analysis, declaration) {
   return lineRange(text, starts, declaration.token);
 }
 
+function signatureParameters(signature) {
+  const open = signature.indexOf('(');
+  if (open === -1) return [];
+  let depth = 0;
+  let close = -1;
+  for (let i = open; i < signature.length; i++) {
+    const ch = signature[i];
+    if (ch === '(' || ch === '[' || ch === '{' || ch === '<') depth++;
+    else if (ch === ')' || ch === ']' || ch === '}' || ch === '>') {
+      depth--;
+      if (depth === 0 && ch === ')') {
+        close = i;
+        break;
+      }
+    }
+  }
+  if (close === -1) return [];
+  const inner = signature.slice(open + 1, close).trim();
+  if (!inner) return [];
+  const parameters = [];
+  let start = 0;
+  depth = 0;
+  for (let i = 0; i <= inner.length; i++) {
+    const ch = inner[i];
+    if (ch === '(' || ch === '[' || ch === '{' || ch === '<') depth++;
+    else if (ch === ')' || ch === ']' || ch === '}' || ch === '>') depth = Math.max(0, depth - 1);
+    if ((ch === ',' && depth === 0) || i === inner.length) {
+      const label = inner.slice(start, i).trim();
+      if (label) parameters.push({ label });
+      start = i + 1;
+    }
+  }
+  return parameters;
+}
+
+function callAtPosition(analysis, position) {
+  const { tokens, starts } = analysis;
+  const offset = offsetAt(starts, position.line, position.character);
+  const stack = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    const tokenStart = offsetAt(starts, token.line, token.character);
+    if (tokenStart > offset) break;
+    if (token.type !== 'punct') continue;
+    if (token.text === ')' && tokenStart === offset) break;
+    if (token.text === '(') stack.push(i);
+    else if (token.text === ')') stack.pop();
+  }
+  if (stack.length === 0) return null;
+  const openIndex = stack[stack.length - 1];
+  const callee = tokens[openIndex - 1];
+  if (!callee || callee.type !== 'identifier') return null;
+  let depth = 0;
+  let commas = 0;
+  for (let i = openIndex + 1; i < tokens.length; i++) {
+    const token = tokens[i];
+    const tokenStart = offsetAt(starts, token.line, token.character);
+    if (tokenStart >= offset) break;
+    if (token.type !== 'punct') continue;
+    if (token.text === '(' || token.text === '[' || token.text === '{') depth++;
+    else if (token.text === ')' || token.text === ']' || token.text === '}') {
+      if (depth === 0) break;
+      depth--;
+    } else if (token.text === ',' && depth === 0) {
+      commas++;
+    }
+  }
+  return { callee, activeParameter: commas };
+}
+
 class Server {
   constructor() {
     this.documents = new Map(); // uri -> { text, version }
@@ -735,6 +805,7 @@ class Server {
               definitionProvider: true,
               referencesProvider: true,
               documentSymbolProvider: true,
+              signatureHelpProvider: { triggerCharacters: ['(', ','] },
             },
           },
         });
@@ -797,6 +868,10 @@ class Server {
       }
       case 'textDocument/documentSymbol': {
         this.send({ id, result: this.documentSymbols(params) });
+        return;
+      }
+      case 'textDocument/signatureHelp': {
+        this.send({ id, result: this.signatureHelp(params) });
         return;
       }
       default:
@@ -1094,6 +1169,32 @@ class Server {
       symbols.push(symbol);
     }
     return symbols;
+  }
+
+  signatureHelp(params) {
+    const uri = params && params.textDocument ? params.textDocument.uri : null;
+    const position = params && params.position ? params.position : null;
+    if (!uri || !position) return null;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const call = callAtPosition(analysis, position);
+    if (!call) return null;
+    const found = this.resolveSymbol(uri, analysis, call.callee);
+    if (!found || (found.kind !== 'function' && found.kind !== 'extern')) return null;
+    const parameters = signatureParameters(found.signature);
+    const activeParameter =
+      parameters.length > 0 ? Math.max(0, Math.min(call.activeParameter, parameters.length - 1)) : 0;
+    return {
+      signatures: [
+        {
+          label: found.signature,
+          parameters,
+        },
+      ],
+      activeSignature: 0,
+      activeParameter,
+    };
   }
 
   format(uri) {
