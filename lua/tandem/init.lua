@@ -393,7 +393,7 @@ local function quickfix_item(line)
   return { text = line }
 end
 
-local function start_job(command, cwd, title)
+local function start_job(command, cwd, title, notify_exit)
   local items = {}
   local partial = { stdout = '', stderr = '' }
   local function publish()
@@ -435,7 +435,7 @@ local function start_job(command, cwd, title)
         end
       end
       publish()
-      if code ~= 0 then
+      if code ~= 0 and notify_exit ~= false then
         vim.notify(title .. ' exited ' .. code, vim.log.levels.ERROR)
       end
     end,
@@ -467,7 +467,7 @@ function M.check(buf, args)
   if not command then
     return false, err
   end
-  return start_job(command, vim.fs.dirname(command[#command]), 'TandemCheck')
+  return start_job(command, vim.fs.dirname(command[#command]), 'TandemCheck', false)
 end
 
 function M.lint(buf, args)
@@ -475,7 +475,7 @@ function M.lint(buf, args)
   if not command then
     return false, err
   end
-  return start_job(command, vim.fs.dirname(command[#command]), 'TandemLint')
+  return start_job(command, vim.fs.dirname(command[#command]), 'TandemLint', false)
 end
 
 -- Conform.nvim reads its formatters from a table; this adds Tandem to it when
