@@ -1639,6 +1639,39 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('renames a local binding and its uses', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number { return a + b; }',
+        'const value = add(1, 2);',
+        'println(value);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('textDocument/rename', {
+        textDocument = { uri = uri },
+        position = { line = 1, character = 6 },
+        newName = 'total',
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'rename request failed: ' .. vim.inspect(response))
+      local changes = response.result.changes
+      h.ok(changes ~= nil, 'expected a changes workspace edit')
+      local edits = changes[uri]
+      h.equal(#edits, 2, 'expected declaration and use edits, got ' .. vim.inspect(edits))
+      h.equal(edits[1].range.start.line, 1)
+      h.equal(edits[1].range.start.character, 6)
+      h.equal(edits[1].range['end'].character, 11)
+      h.equal(edits[1].newText, 'total')
+      h.equal(edits[2].range.start.line, 2)
+      h.equal(edits[2].range.start.character, 8)
+      h.equal(edits[2].range['end'].character, 13)
+      h.equal(edits[2].newText, 'total')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
