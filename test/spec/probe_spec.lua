@@ -48,6 +48,7 @@ h.describe('scripts/probe.lua', function()
         'env',
         'PATH=' .. bin .. ':' .. vim.env.PATH,
         'fish',
+        '--no-config',
         root .. '/scripts/verify.fish',
         path,
         '--clean',
