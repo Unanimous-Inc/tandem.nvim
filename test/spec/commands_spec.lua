@@ -1,0 +1,59 @@
+local h = require('test.harness')
+local helpers = require('test.helpers')
+
+local function with_config(fn)
+  local tandem = require('tandem')
+  local saved = vim.deepcopy(tandem.config)
+  local ok, err = xpcall(fn, debug.traceback)
+  tandem.config = saved
+  if not ok then
+    error(err, 0)
+  end
+end
+
+h.describe('user commands', function()
+  h.it('loads the plugin and defines :TandemFormat and :TandemInfo', function()
+    h.equal(vim.g.loaded_tandem_nvim, true)
+    h.equal(vim.fn.exists(':TandemFormat'), 2)
+    h.equal(vim.fn.exists(':TandemInfo'), 2)
+  end)
+
+  h.it(':TandemInfo reports the filetype, parser, language server and formatter', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        tandem.config.lsp = false
+        tandem.config.formatter = { 'my-fmt', '--flag' }
+        local path = helpers.write(dir .. '/sample.tdm', { 'fn main(): void {}' })
+        helpers.open(path)
+        vim.cmd('messages clear')
+        vim.cmd('TandemInfo')
+        local messages = vim.fn.execute('messages')
+        h.contains(messages, 'filetype=tdm')
+        h.contains(messages, 'language=tandem')
+        h.contains(messages, 'parser=active')
+        h.contains(messages, 'lsp=off')
+        h.contains(messages, 'formatter=my-fmt --flag')
+      end)
+    end)
+  end)
+
+  h.it(':TandemFormat formats the current buffer through the configured formatter', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local formatter = helpers.executable(
+          dir .. '/fmt',
+          '#!/bin/sh\ncat >/dev/null\nprintf "const x: number = 1;\\n"\n'
+        )
+        tandem.config.formatter = { formatter }
+        local path = helpers.write(dir .. '/sample.tdm', { 'const   x:number=1;' })
+        local buf = helpers.open(path)
+        vim.cmd('TandemFormat')
+        h.equal(helpers.lines(buf), { 'const x: number = 1;' })
+      end)
+    end)
+  end)
+end)
+
+h.run()
