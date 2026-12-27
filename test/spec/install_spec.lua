@@ -115,6 +115,23 @@ h.describe('scripts/install.fish', function()
       h.contains(result.stdout, 'Usage: scripts/install.fish')
     end)
   end)
+
+  h.it('resolves a relative --data-dir from the caller directory', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local result = vim.system({
+        'fish',
+        copy .. '/scripts/install.fish',
+        '--data-dir',
+        'data',
+        '--skip-parser',
+        '--no-lsp-links',
+      }, { cwd = dir, text = true }):wait()
+      h.equal(result.code, 0, 'install.fish failed: ' .. tostring(result.stderr))
+      h.ok(is_link(dir .. '/data/site/ftdetect/tdm.lua'), 'expected the link under the caller-relative data dir')
+      h.ok(vim.uv.fs_stat(copy .. '/scripts/data') == nil, 'the script must not create data under scripts/')
+    end)
+  end)
 end)
 
 h.run()

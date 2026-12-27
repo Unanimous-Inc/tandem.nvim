@@ -33,7 +33,7 @@
 # The parser build is the one step that needs a C compiler; everything else is
 # text.
 
-set -l here (cd (dirname (status filename)); and pwd)
+set -l here (realpath (dirname (status filename)))
 set -l root (realpath $here/..)
 set -l treesitter (realpath $root/../tandem-treesitter)
 set -l copy_mode 0
