@@ -129,6 +129,8 @@ if test $copy_mode -eq 1
     end
     echo "copied the plugin"
 else
+    rm -rf $site/ftdetect/tdm.lua $site/ftplugin/tdm.lua $site/indent/tdm.lua $site/plugin/tandem.lua
+    rm -rf $site/lua/tandem $site/queries/tandem
     ln -sf $root/ftdetect/tdm.lua $site/ftdetect/tdm.lua
     ln -sf $root/ftplugin/tdm.lua $site/ftplugin/tdm.lua
     ln -sf $root/indent/tdm.lua $site/indent/tdm.lua
