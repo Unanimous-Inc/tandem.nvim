@@ -113,6 +113,10 @@ h.describe('tandem.statusline', function()
       end)
     end)
   end)
+
+  h.it('returns an empty string for an invalid buffer', function()
+    h.equal(require('tandem').statusline(999999), '')
+  end)
 end)
 
 h.run()
