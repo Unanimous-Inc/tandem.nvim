@@ -232,6 +232,17 @@ h.describe('scripts/install.fish', function()
       h.contains(result.stderr, 'unknown option: --bogus')
     end)
   end)
+
+  h.it('rejects a flag as the --treesitter value', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local result = vim
+        .system({ 'fish', copy .. '/scripts/install.fish', '--treesitter', '--copy' }, { text = true })
+        :wait()
+      h.equal(result.code, 2)
+      h.contains(result.stderr, '--treesitter needs a path')
+    end)
+  end)
 end)
 
 h.run()
