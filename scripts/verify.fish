@@ -12,7 +12,7 @@
 # user config and only this plugin on the runtime path, which proves the plugin
 # needs nothing else.
 
-set -l here (cd (dirname (status filename)); and pwd)
+set -l here (realpath (dirname (status filename)))
 set -l root (realpath $here/..)
 
 if test (count $argv) -lt 1
@@ -21,6 +21,10 @@ if test (count $argv) -lt 1
 end
 
 set -l file (realpath $argv[1])
+if test -z "$file"; or not test -f "$file"
+    echo "verify: no such file: $argv[1]" >&2
+    exit 2
+end
 set -l clean 0
 if contains -- --clean $argv
     set clean 1

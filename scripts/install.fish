@@ -33,9 +33,9 @@
 # The parser build is the one step that needs a C compiler; everything else is
 # text.
 
-set -l here (cd (dirname (status filename)); and pwd)
+set -l here (realpath (dirname (status filename)))
 set -l root (realpath $here/..)
-set -l treesitter (realpath $root/../tandem-treesitter)
+set -l treesitter
 set -l copy_mode 0
 set -l link_tools 1
 set -l build_parser 1
@@ -44,8 +44,16 @@ set -l data_dir
 for i in (seq (count $argv))
     switch $argv[$i]
         case --treesitter
+            if test (count $argv) -lt (math $i + 1)
+                echo "tdm-install: --treesitter needs a path" >&2
+                exit 2
+            end
             set treesitter (realpath $argv[(math $i + 1)])
         case --data-dir
+            if test (count $argv) -lt (math $i + 1)
+                echo "tdm-install: --data-dir needs a directory" >&2
+                exit 2
+            end
             set data_dir $argv[(math $i + 1)]
         case --copy
             set copy_mode 1
@@ -59,8 +67,12 @@ for i in (seq (count $argv))
     end
 end
 
-if set -q TANDEM_TREESITTER
-    set treesitter (realpath $TANDEM_TREESITTER)
+if test -z "$treesitter"
+    if set -q TANDEM_TREESITTER
+        set treesitter (realpath $TANDEM_TREESITTER)
+    else if test -d $root/../tandem-treesitter
+        set treesitter (realpath $root/../tandem-treesitter)
+    end
 end
 
 if test -z "$data_dir"
@@ -110,6 +122,10 @@ end
 if test $build_parser -eq 1
     mkdir -p $root/parser
 
+    if test -z "$treesitter"
+        echo "tdm-install: no tandem-treesitter checkout; pass --treesitter PATH" >&2
+        exit 1
+    end
     if not test -f $treesitter/src/parser.c
         echo "tdm-install: no $treesitter/src/parser.c -- run tree-sitter generate in the grammar repo first" >&2
         exit 1

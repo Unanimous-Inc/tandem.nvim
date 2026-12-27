@@ -28,6 +28,11 @@
   caller's directory instead of changing it, fails on a missing query source,
   lets `--treesitter` win over `$TANDEM_TREESITTER`, and has `--check` to report
   out-of-date copies without writing.
+- `scripts/install.fish`, `scripts/verify.fish` and `scripts/test.fish` resolve
+  relative paths from the caller's directory instead of changing it.
+  `install.fish` lets `--treesitter` win over `$TANDEM_TREESITTER`, fails when
+  `--treesitter` or `--data-dir` has no value, and names a missing grammar
+  checkout; `verify.fish` fails clearly when the file does not exist.
 
 ## v0.1.0
 

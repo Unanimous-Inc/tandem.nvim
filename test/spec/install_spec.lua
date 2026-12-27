@@ -115,6 +115,114 @@ h.describe('scripts/install.fish', function()
       h.contains(result.stdout, 'Usage: scripts/install.fish')
     end)
   end)
+
+  h.it('resolves a relative --data-dir from the caller directory', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local result = vim.system({
+        'fish',
+        copy .. '/scripts/install.fish',
+        '--data-dir',
+        'data',
+        '--skip-parser',
+        '--no-lsp-links',
+      }, { cwd = dir, text = true }):wait()
+      h.equal(result.code, 0, 'install.fish failed: ' .. tostring(result.stderr))
+      h.ok(is_link(dir .. '/data/site/ftdetect/tdm.lua'), 'expected the link under the caller-relative data dir')
+      h.ok(vim.uv.fs_stat(copy .. '/scripts/data') == nil, 'the script must not create data under scripts/')
+    end)
+  end)
+
+  h.it('resolves a relative --treesitter path from the caller directory', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      vim.fn.delete(copy .. '/parser', 'rf')
+      local grammar = dir .. '/grammar'
+      vim.fn.mkdir(grammar .. '/src', 'p')
+      helpers.write(grammar .. '/src/parser.c', 'int tandem_dummy(void) { return 0; }\n')
+      local result = vim.system({
+        'fish',
+        copy .. '/scripts/install.fish',
+        '--treesitter',
+        'grammar',
+        '--data-dir',
+        'data',
+        '--no-lsp-links',
+      }, { cwd = dir, text = true }):wait()
+      h.equal(result.code, 0, 'install.fish failed: ' .. tostring(result.stderr))
+      h.ok(vim.uv.fs_stat(dir .. '/data/site/parser/tandem.so') ~= nil, 'expected the built parser in the site tree')
+    end)
+  end)
+
+  h.it('lets --treesitter win over TANDEM_TREESITTER', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      vim.fn.delete(copy .. '/parser', 'rf')
+      local grammar = dir .. '/grammar'
+      vim.fn.mkdir(grammar .. '/src', 'p')
+      helpers.write(grammar .. '/src/parser.c', 'int tandem_dummy(void) { return 0; }\n')
+      local result = vim.system({
+        'fish',
+        copy .. '/scripts/install.fish',
+        '--treesitter',
+        grammar,
+        '--data-dir',
+        dir .. '/data',
+        '--no-lsp-links',
+      }, { cwd = dir, env = { TANDEM_TREESITTER = dir .. '/nonexistent' }, text = true }):wait()
+      h.equal(result.code, 0, 'flag did not win: ' .. tostring(result.stderr))
+    end)
+  end)
+
+  h.it('fails when --treesitter has no value', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local result = vim.system({ 'fish', copy .. '/scripts/install.fish', '--treesitter' }, { text = true }):wait()
+      h.equal(result.code, 2)
+      h.contains(result.stderr, 'needs a path')
+    end)
+  end)
+
+  h.it('fails when --data-dir has no value', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local result = vim.system({ 'fish', copy .. '/scripts/install.fish', '--data-dir' }, { text = true }):wait()
+      h.equal(result.code, 2)
+      h.contains(result.stderr, 'needs a directory')
+    end)
+  end)
+
+  h.it('fails clearly when there is no grammar checkout to build from', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      vim.fn.delete(copy .. '/parser', 'rf')
+      local result = vim.system({
+        'fish',
+        copy .. '/scripts/install.fish',
+        '--data-dir',
+        dir .. '/data',
+        '--no-lsp-links',
+      }, { cwd = dir, text = true }):wait()
+      h.equal(result.code, 1)
+      h.contains(result.stderr, 'no tandem-treesitter checkout')
+    end)
+  end)
+
+  h.it('installs the text without a grammar checkout when --skip-parser is given', function()
+    helpers.with_tempdir(function(dir)
+      local copy = copy_repo(dir)
+      local result = vim.system({
+        'fish',
+        copy .. '/scripts/install.fish',
+        '--data-dir',
+        dir .. '/data',
+        '--skip-parser',
+        '--no-lsp-links',
+      }, { cwd = dir, text = true }):wait()
+      h.equal(result.code, 0, 'install.fish failed: ' .. tostring(result.stderr))
+      h.ok(is_link(dir .. '/data/site/ftdetect/tdm.lua'), 'expected the plugin to be linked')
+    end)
+  end)
 end)
 
 h.run()
