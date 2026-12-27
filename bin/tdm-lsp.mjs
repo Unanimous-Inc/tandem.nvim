@@ -216,7 +216,12 @@ class Server {
     const file = filePath(uri);
     if (!file) return null;
     const document = this.documents.get(uri);
-    const text = document ? document.text : fs.readFileSync(file, 'utf8');
+    let text;
+    try {
+      text = document && typeof document.text === 'string' ? document.text : fs.readFileSync(file, 'utf8');
+    } catch {
+      return null;
+    }
     const scratch = path.join(os.tmpdir(), `tdm-lsp-${process.pid}-${path.basename(file)}`);
     try {
       fs.writeFileSync(scratch, text);
