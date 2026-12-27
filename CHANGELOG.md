@@ -63,6 +63,10 @@
 - `start_lsp` restarts `tdm-lsp` when the previous client is gone and does not
   start a second client while one is running; `setup({ lsp = false })` stops
   running clients and `setup({ lsp = true })` starts them again.
+- `scripts/sync-queries.fish` rejects unknown options, treats a following flag
+  as a missing `--treesitter` value, fails when `--treesitter` names a missing
+  directory instead of falling back, and fails when it cannot create a temp
+  file.
 
 ## v0.1.0
 

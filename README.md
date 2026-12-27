@@ -176,9 +176,11 @@ shapes they were written for:
 holds the grammar: `grammar.js`, the generated parser, and the three query
 files, which this plugin carries a copy of (`scripts/sync-queries.fish` keeps
 them identical, and `scripts/sync-queries.fish --check` exits 1 when a copy is
-out of date). It is pinned to the language rather than to a version: the
-grammar is pre-1.0, and a grammar that drifts from the compiler is worse than
-one that moves with it.
+out of date). `--treesitter` must name an existing directory; unknown options
+and a missing value exit 2, and a temp file that cannot be created exits 1. It
+is pinned to the language rather than to a version: the grammar is pre-1.0,
+and a grammar that drifts from the compiler is worse than one that moves with
+it.
 
 ## Verify an install
 
