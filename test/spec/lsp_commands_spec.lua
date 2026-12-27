@@ -115,6 +115,16 @@ h.describe('tandem lsp commands', function()
       end)
     end)
   end)
+
+  h.it('reports when restart_lsp is called with lsp disabled', function()
+    with_lsp_config(function()
+      local tandem = require('tandem')
+      tandem.config.lsp = false
+      local ok, err = tandem.restart_lsp(0)
+      h.equal(ok, false)
+      h.contains(err, 'disabled')
+    end)
+  end)
 end)
 
 h.run()
