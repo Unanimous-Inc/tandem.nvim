@@ -32,6 +32,23 @@ h.describe('tandem ir and asm', function()
       end)
     end)
   end)
+
+  h.it('builds a tandem asm command for the current file and its arguments', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler = fake_compiler(dir, '#!/bin/sh\nexit 0\n')
+        tandem.config.compiler = compiler
+        local path = helpers.write(dir .. '/app.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        h.equal(tandem.asm_command(buf), { compiler, 'asm', path })
+        h.equal(
+          tandem.asm_command(buf, { '-O1' }),
+          { compiler, 'asm', '-O1', path }
+        )
+      end)
+    end)
+  end)
 end)
 
 h.run()
