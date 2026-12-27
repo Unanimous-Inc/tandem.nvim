@@ -130,10 +130,12 @@ function M.format_buffer(buf)
   return true
 end
 
--- `formatexpr` for gq and :[range]format.
+-- `formatexpr` for gq. Vim falls back to its own text reflow when this returns
+-- non-zero, so it always returns 0: the formatter either handled the range or
+-- reported its failure.
 function M.format_expr()
   M.format_buffer(0)
-  return 1
+  return 0
 end
 
 local started = {}
