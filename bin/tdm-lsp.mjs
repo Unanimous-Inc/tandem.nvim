@@ -1159,6 +1159,7 @@ class Server {
         });
         return;
       case 'initialized':
+        if (this.clientWatches) this.registerFileWatchers();
         return;
       case 'shutdown':
         this.shutdownRequested = true;
@@ -1261,6 +1262,26 @@ class Server {
       default:
         if (id !== undefined) this.send({ id, result: null });
     }
+  }
+
+  // Ask the client to watch .tdm files, so a change to an imported file
+  // refreshes every open document's diagnostics.
+  registerFileWatchers() {
+    this.send({
+      id: this.nextRequestId++,
+      method: 'client/registerCapability',
+      params: {
+        registrations: [
+          {
+            id: 'tdm-lsp-watched-files',
+            method: 'workspace/didChangeWatchedFiles',
+            registerOptions: {
+              watchers: [{ globPattern: '**/*.tdm' }],
+            },
+          },
+        ],
+      },
+    });
   }
 
   publish(uri) {
