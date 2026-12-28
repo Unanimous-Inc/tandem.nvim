@@ -62,6 +62,13 @@ h.describe('package.tdm filetype', function()
       h.equal(vim.bo[buf].formatexpr, '')
     end)
   end)
+
+  h.it('sets the manifest commentstring to a hash comment', function()
+    helpers.with_tempdir(function(dir)
+      local buf = helpers.open(manifest(dir))
+      h.equal(vim.bo[buf].commentstring, '# %s')
+    end)
+  end)
 end)
 
 h.run()
