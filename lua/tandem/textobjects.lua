@@ -188,7 +188,9 @@ function M.select(capture, buf)
   if last_col < 0 then
     last_row, last_col = er - 1, 0
   end
-  vim.cmd('normal! v')
+  if not vim.fn.mode():match('[vV\22]') then
+    vim.cmd('normal! v')
+  end
   vim.api.nvim_win_set_cursor(0, { sr + 1, sc })
   vim.cmd('normal! o')
   vim.api.nvim_win_set_cursor(0, { last_row + 1, last_col })
