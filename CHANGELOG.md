@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `tdm-lsp` completes the names an imported module exports inside an import's
+  braces: the exported functions, classes, interfaces, enums, types and
+  bindings of the file the import names (a directory index included), each with
+  its kind and signature, filtered by the name typed after the brace or the
+  last comma. A module that cannot be found returns an empty list.
 - `tdm-lsp` completes the path inside an import source string: the `.tdm`
   files and folders of the directory the string names, relative to the
   importing file (folders first, each replacing the string's text), filtered by
