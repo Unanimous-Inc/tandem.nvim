@@ -3632,6 +3632,31 @@ h.describe('tdm-lsp type hierarchy', function()
       stop(client_id)
     end)
   end)
+
+  h.it('lists both supertypes of a class that extends and implements', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', SAMPLE_TYPES)
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local prepared = client:request_sync('textDocument/prepareTypeHierarchy', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 7, character = 6 },
+      }, TIMEOUT, buf)
+      local supers = client:request_sync('typeHierarchy/supertypes', {
+        item = prepared.result[1],
+      }, TIMEOUT, buf)
+      h.ok(supers ~= nil and supers.err == nil, 'supertypes failed: ' .. vim.inspect(supers))
+      h.equal(vim.inspect(names(supers.result)), vim.inspect({ 'Base', 'Shape' }))
+      local kinds = {}
+      for _, item in ipairs(supers.result) do
+        kinds[item.name] = item.kind
+      end
+      h.equal(kinds.Base, 5)
+      h.equal(kinds.Shape, 11)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
