@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `tdm-lsp` advertises `typeDefinitionProvider` and answers
+  `textDocument/typeDefinition` with the declaration of the type a symbol
+  names: the annotation on a `let`/`const` or parameter, the type a binding is
+  built with (`new Type(...)`), or the class, interface, enum or type itself.
+  The type may be declared in the current file or in the file an import names,
+  and a name with no type returns nothing. `scripts/probe.lua` reports
+  `typeDefinitionProvider`.
 - `tdm-lsp` completes the members of a type after a `.`: the fields and methods
   of a class or interface and an enum's members, with their completion kinds.
   The receiver's type comes from a `let`/`const` or parameter annotation, a

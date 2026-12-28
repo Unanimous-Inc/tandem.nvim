@@ -2849,6 +2849,147 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+  h.it('advertises type definitions', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', { 'fn main(): void {}' })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local advertised = helpers.wait_for(function()
+        return client.server_capabilities.typeDefinitionProvider ~= nil
+      end, TIMEOUT)
+      h.ok(advertised, 'tdm-lsp did not advertise typeDefinitionProvider')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('jumps to the declaration of a local binding type', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'class Vec {',
+        '  x: number;',
+        '}',
+        'fn main(): void {',
+        '  const v: Vec = new Vec();',
+        '  println(v);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/typeDefinition', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 4, character = 8 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'typeDefinition request failed: ' .. vim.inspect(response))
+      local location = response.result
+      h.ok(location ~= nil, 'expected a type definition location')
+      h.equal(location.uri, vim.uri_from_bufnr(buf))
+      h.equal(location.range.start.line, 0)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('jumps to the type a parameter is annotated with', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'interface Shape {',
+        '  area(): number;',
+        '}',
+        'fn show(s: Shape): void {',
+        '  println(s);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/typeDefinition', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 3, character = 8 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'typeDefinition request failed: ' .. vim.inspect(response))
+      local location = response.result
+      h.ok(location ~= nil, 'expected a type definition location')
+      h.equal(location.range.start.line, 0)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('jumps to the type of a value built with new', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'class Vec {',
+        '  x: number;',
+        '}',
+        'fn main(): void {',
+        '  const v = new Vec();',
+        '  println(v);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/typeDefinition', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 4, character = 8 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'typeDefinition request failed: ' .. vim.inspect(response))
+      local location = response.result
+      h.ok(location ~= nil, 'expected a type definition location')
+      h.equal(location.range.start.line, 0)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('jumps to a type declared in an imported file', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export class Circle {',
+        '  radius: number;',
+        '}',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { Circle } from "./lib/geometry.tdm";',
+        'fn main(): void {',
+        '  const c: Circle = new Circle();',
+        '  println(c);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/typeDefinition', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 2, character = 8 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'typeDefinition request failed: ' .. vim.inspect(response))
+      local location = response.result
+      h.ok(location ~= nil, 'expected a type definition location')
+      h.equal(location.uri, vim.uri_from_fname(dir .. '/lib/geometry.tdm'))
+      h.equal(location.range.start.line, 0)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns nil for a type definition on an unknown name', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void {',
+        '  println(missing);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/typeDefinition', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 1, character = 10 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'typeDefinition request failed: ' .. vim.inspect(response))
+      h.equal(response.result, nil)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()

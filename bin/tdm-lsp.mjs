@@ -800,6 +800,25 @@ function signatureParameters(signature) {
   return parameters;
 }
 
+// The type a declaration names: its own name for a type declaration, the
+// annotation on a `let`/`const` or parameter, or the `new Type(...)` it is
+// built with. `null` when the declaration names no type.
+function declaredTypeName(declaration) {
+  if (!declaration) return null;
+  if (
+    declaration.kind === 'class' ||
+    declaration.kind === 'interface' ||
+    declaration.kind === 'enum'
+  ) {
+    return declaration.name;
+  }
+  if (typeof declaration.signature !== 'string') return null;
+  const annotated = /:\s*([A-Za-z_$][A-Za-z0-9_$.]*)/.exec(declaration.signature);
+  if (annotated) return annotated[1];
+  const constructed = /new\s+([A-Za-z_$][A-Za-z0-9_$.]*)/.exec(declaration.signature);
+  return constructed ? constructed[1] : null;
+}
+
 // The fields, methods and enum members declared in a type's body.
 function typeMembers(analysis, name) {
   const declaration = analysis.declarations.find(
@@ -1021,6 +1040,7 @@ class Server {
               codeActionProvider: { codeActionKinds: ['quickfix'] },
               hoverProvider: true,
               definitionProvider: true,
+              typeDefinitionProvider: true,
               referencesProvider: true,
               documentHighlightProvider: true,
               completionProvider: { triggerCharacters: ['.'] },
@@ -1084,6 +1104,10 @@ class Server {
       }
       case 'textDocument/definition': {
         this.send({ id, result: this.definition(params) });
+        return;
+      }
+      case 'textDocument/typeDefinition': {
+        this.send({ id, result: this.typeDefinition(params) });
         return;
       }
       case 'textDocument/references': {
@@ -1326,6 +1350,63 @@ class Server {
     };
   }
 
+  // The declaration of the type a symbol names.
+  typeDefinition(params) {
+    const uri = params && params.textDocument ? params.textDocument.uri : null;
+    const position = params && params.position ? params.position : null;
+    if (!uri || !position) return null;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const token = tokenAtPosition(analysis.tokens, position);
+    if (!token || token.type !== 'identifier') return null;
+    const cache = new Map();
+    const found = this.resolveSymbol(uri, analysis, token, cache);
+    if (!found) return null;
+    const declared = declaredTypeName(found);
+    if (!declared) return null;
+    const typeName = declared.split('.').pop();
+    const isTypeDeclaration = (d) =>
+      d.kind === 'class' ||
+      d.kind === 'interface' ||
+      d.kind === 'enum' ||
+      d.kind === 'type';
+    const local = analysis.declarations.find(
+      (d) => d.name === typeName && isTypeDeclaration(d)
+    );
+    if (local) {
+      return {
+        uri,
+        range: declarationRange(text, analysis.starts, analysis, local),
+      };
+    }
+    const imported = analysis.imports.get(typeName);
+    if (imported) {
+      const target = this.resolveSymbol(uri, analysis, imported.token, cache);
+      if (target && target.uri) {
+        const targetText = this.documentText(target.uri);
+        if (targetText !== null) {
+          const targetAnalysis = analyzeDocument(targetText);
+          const declaration = targetAnalysis.declarations.find(
+            (d) => d.name === typeName && isTypeDeclaration(d)
+          );
+          if (declaration) {
+            return {
+              uri: target.uri,
+              range: declarationRange(
+                targetText,
+                targetAnalysis.starts,
+                targetAnalysis,
+                declaration
+              ),
+            };
+          }
+        }
+      }
+    }
+    return null;
+  }
+
   references(params) {
     const uri = params && params.textDocument ? params.textDocument.uri : null;
     const position = params && params.position ? params.position : null;
@@ -1458,25 +1539,9 @@ class Server {
     if (!receiverToken || receiverToken.type !== 'identifier') return null;
     const found = this.resolveSymbol(uri, analysis, receiverToken, cache);
     if (!found) return null;
-    let typeName = null;
-    if (
-      found.kind === 'class' ||
-      found.kind === 'interface' ||
-      found.kind === 'enum'
-    ) {
-      typeName = found.name;
-    } else if (typeof found.signature === 'string') {
-      const annotated = /:\s*([A-Za-z_$][A-Za-z0-9_$.]*)/.exec(found.signature);
-      if (annotated) typeName = annotated[1];
-      else {
-        const constructed = /new\s+([A-Za-z_$][A-Za-z0-9_$.]*)/.exec(
-          found.signature
-        );
-        if (constructed) typeName = constructed[1];
-      }
-    }
-    if (!typeName) return null;
-    typeName = typeName.split('.').pop();
+    const declared = declaredTypeName(found);
+    if (!declared) return null;
+    const typeName = declared.split('.').pop();
     const prefix = match[2] || '';
     let members = typeMembers(analysis, typeName);
     if (!members) {

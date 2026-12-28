@@ -104,6 +104,7 @@ queries and starts tree-sitter itself.
 | LSP commands | `:TandemLspStart`, `:TandemLspStop` and `:TandemLspRestart` for the current Tandem buffer |
 | Hover | `tdm-lsp` shows the declaration of the name under the cursor: a function signature, a class/interface/enum/type header, a `let`/`const` line, a parameter's `name: type`, or the declaration an import names in the imported file |
 | Definition | `tdm-lsp` jumps to the declaration of the name under the cursor, in the same file or in the file an import names |
+| Type definition | `tdm-lsp` jumps to the declaration of the type a symbol names: its annotation, the type it is built with `new`, or the class/interface/enum/type itself, in the same file or the file an import names |
 | References | `tdm-lsp` lists every use of the name under the cursor in the current file and, for an import, the imported file; `includeDeclaration` controls whether the declaration is included |
 | Document highlights | `tdm-lsp` highlights the declaration and every use of the name under the cursor in the current file, marking the declaration as a write and uses as reads |
 | Completion | `tdm-lsp` completes declarations in scope, imported bindings and Tandem keywords, filtered by the prefix before the cursor; after a `.` it completes the fields, methods and enum members of the receiver's type |
@@ -141,6 +142,14 @@ names the file it came from. Hover shows the declaration as a `tandem` code
 block; definition returns the declaration's location. Run
 `vim.lsp.buf.hover()` (`K`) and `vim.lsp.buf.definition()` (`gd`); both return
 nothing for a name the server cannot find a declaration for.
+
+`tdm-lsp` also answers `textDocument/typeDefinition`: the declaration of the
+type the symbol under the cursor names. A `let`/`const` or parameter takes the
+type from its annotation (`const v: Vec = …`), an unannotated binding takes
+the type it is built with (`new Vec(…)`), and a class, interface, enum or type
+alias names itself. The type may be declared in the current file or in the
+file an import names, and a name with no type returns nothing. Run
+`vim.lsp.buf.type_definition()`.
 
 `tdm-lsp` also answers `textDocument/references` and
 `textDocument/documentSymbol`. References list every use of the name under the
