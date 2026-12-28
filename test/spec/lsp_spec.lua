@@ -2737,6 +2737,33 @@ h.describe('tdm-lsp', function()
     end)
   end)
 
+  h.it('completes the members of an interface parameter after a dot', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'interface Shape {',
+        '  area(): number;',
+        '  label: string;',
+        '}',
+        'fn show(s: Shape): void {',
+        '  s.',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 5, character = 4 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local items = response.result.items
+      h.equal(#items, 2, 'expected the two members, got ' .. vim.inspect(items))
+      h.equal(completion_item(items, 'area').kind, 2)
+      h.equal(completion_item(items, 'label').kind, 5)
+      stop(client_id)
+    end)
+  end)
+
 end)
 
 h.run()
