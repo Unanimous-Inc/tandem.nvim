@@ -12,7 +12,7 @@ semicolons and types.
 ![status](https://img.shields.io/badge/status-v0.1.0-blue)
 
 **Docs status:** documents the plugin against Tandem 4.13.0 and
-tandem-treesitter at `38c8571`, checked at `ea433eb`.
+tandem-treesitter at `38c8571`, checked at `2316c17`.
 
 ## Install
 
@@ -91,7 +91,7 @@ queries and starts tree-sitter itself.
 
 | | |
 |---|---|
-| Filetype | `tdm`, from the extension, bridged to the tree-sitter language `tandem` |
+| Filetype | `tdm`, from the extension, bridged to the tree-sitter language `tandem`; `package.tdm` is the manifest and gets `tandem-package` instead |
 | Highlighting | keywords, types, functions, properties, literals, operators, builtins, `extern`/`unsafe`, `kind`/`is`, qualified types and accessors |
 | Folding | `foldmethod=expr` over blocks, literals, argument and parameter lists, object/array patterns, and interface/extern parameter lists |
 | Indent | bracket depth over blocks, parens and literals, matching `tandem fmt` for `} else {`, switch case bodies and arrow blocks; strings, templates, regexes and comments are skipped; two spaces |
@@ -372,6 +372,12 @@ lines read as one) select the innermost node of that kind containing the
 cursor. They work in visual mode (`vaf`) and with an operator pending (`daf`,
 `cif`, `ya/`); the `inside` forms drop the braces and the whitespace around
 them.
+
+`package.tdm` is the package manifest — `name = "..."` lines and `#` comments,
+not Tandem source — so it gets the filetype `tandem-package`: `#` comments,
+keys, strings and brackets are highlighted by `syntax/tandem-package.vim`, and
+no parser, language server, formatter or text object attaches to it.
+`:TandemPkg` still works from a manifest buffer.
 
 The patterns are `queries/tandem/textobjects.scm` — the same set zed-tandem
 ships — and the selection is `lua/tandem/textobjects.lua`, which needs nothing

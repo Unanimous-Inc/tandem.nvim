@@ -237,6 +237,9 @@ FILETYPES						*tandem-filetypes*
 
 tdm			a Tandem source file; the tree-sitter language is
 			`tandem`
+tandem-package		`package.tdm`, the package manifest: `name = "..."`
+			lines and `#` comments, with no parser or language
+			server attached
 tandem-repl		the terminal running the REPL
 tandem-pkg		the package load order from |:TandemPkg|
 tandem-ir		LLVM IR from |:TandemIr|
