@@ -2822,6 +2822,33 @@ h.describe('tdm-lsp', function()
     end)
   end)
 
+  h.it('completes enum members after a dot', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'enum Color {',
+        '  Red = 1,',
+        '  Green,',
+        '}',
+        'fn main(): void {',
+        '  const c: Color = Color.Red;',
+        '  c.',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 6, character = 4 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local items = response.result.items
+      h.equal(#items, 2, 'expected the two enum members, got ' .. vim.inspect(items))
+      h.equal(completion_item(items, 'Red').kind, 20)
+      h.equal(completion_item(items, 'Green').kind, 20)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
