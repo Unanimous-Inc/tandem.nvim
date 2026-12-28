@@ -125,7 +125,6 @@ h.describe('tandem help', function()
       h.ok(tags:find('\ttandem.txt\t', 1, true), 'expected the tags file to name tandem.txt')
     end)
   end)
-
 end)
 
 h.run()

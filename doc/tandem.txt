@@ -1,0 +1,277 @@
+*tandem.txt*	Tandem language support for Neovim		*tandem* *tandem.nvim*
+
+Tandem is a small statically-typed language in the shape of JavaScript, with
+`fn`, mandatory semicolons and types. This plugin brings it to Neovim: the
+filetype `tdm`, tree-sitter highlighting and folding, the indent expression,
+the canonical formatter, diagnostics over `tdm-lsp`, and a command for every
+`tandem` subcommand.
+
+The full prose documentation is the README in the repository; this file is the
+reference: every command, option and function the plugin installs.
+
+==============================================================================
+CONTENTS						*tandem-contents*
+
+  tandem-install		installing, and what needs the compiler
+  tandem-commands		every :Tandem command
+  tandem-options		the setup() table
+  tandem-functions		the module API
+  tandem-repl			the interactive session
+  tandem-filetypes		the filetypes the plugin sets
+  tandem-textobjects		af/if, ac/ic and a/
+  tandem-health			:checkhealth tandem
+  tandem-statusline		the statusline component
+
+==============================================================================
+INSTALL						*tandem-install*
+
+Two ways, both documented in the README: run `scripts/install.fish` (it links
+the plugin into Neovim's site directory and builds the parser), or add the
+repository with a plugin manager and run the install script for the parser.
+
+The parser is a tree-sitter grammar built from tandem-treesitter. Without it
+the filetype and the commands work and nothing is highlighted.
+
+Everything that runs the compiler (`tandem fmt`, `tandem check`, `tandem lint`,
+`tandem build`, `tandem run`, `tandem test`, `tandem ir`, `tandem asm`,
+`tandem pkg`, `tandem repl`) needs the `tandem` binary. The plugin looks for it
+in this order:
+
+  1. `setup({ compiler = ... })`
+  2. `$TANDEM_BIN`
+  3. `vim.g.tandem_bin`
+  4. `tandem` on `$PATH`
+  5. the checkout paths the install script and the tests use
+
+==============================================================================
+COMMANDS						*tandem-commands*
+
+:help :TandemBuild
+
+Formatting ~
+								*:TandemFormat*
+:TandemFormat [range]
+	Format the current buffer, or the given lines, with `tandem fmt`. Requires
+	the compiler. `gq` does the same through 'formatexpr'.
+
+Reporting ~
+								*:TandemInfo*
+:TandemInfo
+	Print one line for the current buffer: filetype, language, parser, lsp,
+	lsp_command, formatter, formatter_source and compiler.
+
+Running the compiler ~
+								*:TandemRun*
+:TandemRun [args...]
+	Run the current saved `.tdm` file with `tandem run`, passing `args` after
+	`--`. Output streams into the quickfix list under `TandemRun`.
+
+								*:TandemBuild*
+:TandemBuild [args...]
+	Compile the current saved `.tdm` file with `tandem build [args] <file>`.
+	Output and compiler diagnostics stream into the quickfix list under
+	`TandemBuild`.
+
+								*:TandemTest*
+:TandemTest [args...]
+	Run `tandem test [args]` in the file's project directory (the nearest
+	ancestor with `.git` or `package.tdm`). Output streams into the quickfix
+	list under `TandemTest`.
+
+								*:TandemCheck*
+:TandemCheck [args...]
+	Typecheck the current saved file with `tandem check` and put the
+	diagnostics in the quickfix list under `TandemCheck`. Exit 1 (diagnostics
+	found) is a normal result, not an editor error.
+
+								*:TandemLint*
+:TandemLint [args...]
+	Lint the current saved file with `tandem lint` and put the warnings in the
+	quickfix list under `TandemLint`.
+
+								*:TandemIr*
+:TandemIr [args...]
+	Print the LLVM IR for the current saved file in a scratch buffer with
+	`filetype=tandem-ir`.
+
+								*:TandemAsm*
+:TandemAsm [args...]
+	Print the assembly for the current saved file in a scratch buffer with
+	`filetype=tandem-asm`.
+
+								*:TandemPkg*
+:TandemPkg [args...]
+	Run `tandem pkg [args] <dir>` for the current file's package directory (the
+	nearest ancestor with a `package.tdm`, else the file's own directory). The
+	load order opens in a scratch buffer with `filetype=tandem-pkg`, or the
+	`file:line: message` errors land in quickfix under `TandemPkg` and the
+	window opens.
+
+The REPL ~
+								*:TandemRepl*
+:TandemRepl
+	Open a terminal split running `tandem repl` in the current file's package
+	directory, or focus the session that is already running.
+
+							*:TandemReplSend*
+:[range]TandemReplSend
+	Send the current line, the given range or a visual selection to the running
+	REPL without leaving the buffer.
+
+							*:TandemReplStop*
+:TandemReplStop
+	Stop the running REPL and close its terminal.
+
+The language server ~
+							*:TandemLspStart*
+:TandemLspStart
+	Start `tdm-lsp` for the current Tandem buffer. Reports when `lsp = false`
+	or no language server command is available.
+
+							*:TandemLspStop*
+:TandemLspStop
+	Stop the `tdm-lsp` client attached to the current buffer.
+
+							*:TandemLspRestart*
+:TandemLspRestart
+	Stop and start the client again, picking up a rebuilt server.
+
+==============================================================================
+OPTIONS							*tandem-options*
+
+						*tandem.setup()* *tandem-setup*
+require('tandem').setup({opts})
+	Sets the options below. Every key is optional; the defaults are what the
+	rest of this file describes.
+
+	`format_on_save`	boolean, default `false`. `true` adds a BufWritePre
+				hook that formats Tandem buffers.
+	`lsp`			boolean, default `true`. Start `tdm-lsp` when a Tandem
+				file opens. `false` stops the running clients.
+	`formatter`		command list or path string, default `nil`
+				(`tdm-fmt` on `$PATH`, else the bundled copy).
+	`lsp_command`		command list or path string, default `nil`.
+	`compiler`		path to the `tandem` binary, default `nil`.
+	`textobjects`		boolean, default `true`. Maps `af`/`if`, `ac`/`ic`
+				and `a/` in Tandem buffers.
+
+==============================================================================
+FUNCTIONS						*tandem-functions*
+
+The module is `require('tandem')`. Every function takes a buffer number or 0
+for the current buffer.
+
+Setup and attachment ~
+	tandem.setup(opts)		apply the options above
+	tandem.attach(buf)		highlighting, LSP, text objects and the
+					format-on-save hook for one buffer
+
+Information ~
+	tandem.info(buf)		a table: filetype, language, parser, lsp,
+					lsp_command, formatter, formatter_source,
+					compiler
+	tandem.info_string(buf)		that table as one line
+	tandem.statusline(buf)		the statusline component, empty outside
+					Tandem buffers
+	tandem.compiler_path()		the compiler binary, or nil
+	tandem.formatter_command()	the formatter command list
+	tandem.formatter_source()	where the formatter came from
+	tandem.formatter_command_string()
+					the formatter command as one line,
+					for :TandemInfo
+	tandem.lsp_command()		the `tdm-lsp` command list, or nil
+
+Formatting ~
+	tandem.format_buffer(buf, first, last)	format the buffer or the range
+	tandem.format_expr()			the 'formatexpr' function `gq` calls
+
+Language server ~
+	tandem.start_lsp(buf)		start the client; returns its id or an error
+	tandem.stop_lsp(buf)		stop the client
+	tandem.restart_lsp(buf)		restart the client
+
+Compiler commands ~
+Each `*_command` builds the argv and returns it (and the working directory
+where one is needed); the command without the suffix runs it.
+	tandem.run_command(buf, args)		`tandem run <file> -- args`
+	tandem.test_command(buf, args)		`tandem test [args]`
+	tandem.build_command(buf, args)		`tandem build [args] <file>`
+	tandem.check_command(buf, args)		`tandem check [args] <file>`
+	tandem.lint_command(buf, args)		`tandem lint [args] <file>`
+	tandem.ir_command(buf, args)		`tandem ir [args] <file>`
+	tandem.asm_command(buf, args)		`tandem asm [args] <file>`
+	tandem.pkg_command(buf, args)		`tandem pkg [args] <dir>`
+	tandem.package_root(buf)		the nearest `package.tdm` directory,
+						else the buffer's directory
+	tandem.run(buf, args)			run into quickfix
+	tandem.test(buf, args)			test into quickfix
+	tandem.build(buf, args)			build into quickfix
+	tandem.check(buf, args)			check into quickfix
+	tandem.lint(buf, args)			lint into quickfix
+	tandem.ir(buf, args)			IR into a scratch buffer
+	tandem.asm(buf, args)			assembly into a scratch buffer
+	tandem.pkg(buf, args)			the load order, or quickfix errors
+
+==============================================================================
+REPL							*tandem-repl*
+
+The session is `tandem repl` running in a terminal buffer
+(`filetype=tandem-repl`), so each line is compiled with everything before it:
+declarations persist and an expression's value is printed. Errors go to the
+compiler's own stderr.
+
+	tandem.repl_command(buf)	the argv (`tandem repl`) and the package
+					directory it runs in; reports a missing
+					compiler before anything starts
+	tandem.repl_start(buf)		open the terminal, or focus the running
+					session
+	tandem.repl_send(lines)		write lines to the running session
+	tandem.repl_stop()		end the session and close its buffer
+	tandem.repl_buf()		the buffer of the live session, or nil
+
+Also see |:TandemRepl|, |:TandemReplSend| and |:TandemReplStop|. A session
+whose process exits is forgotten, so |:TandemRepl| starts a new one.
+
+==============================================================================
+FILETYPES						*tandem-filetypes*
+
+tdm			a Tandem source file; the tree-sitter language is
+			`tandem`
+tandem-repl		the terminal running the REPL
+tandem-pkg		the package load order from |:TandemPkg|
+tandem-ir		LLVM IR from |:TandemIr|
+tandem-asm		assembly from |:TandemAsm|
+
+==============================================================================
+TEXT OBJECTS						*tandem-textobjects*
+
+af, if			a function: a declaration, method, function expression,
+			arrow function or `extern` declaration
+ac, ic			a class, interface or enum
+a/			a comment, with adjacent `//` lines read as one
+
+The inside forms drop the braces and the whitespace around them. The mappings
+come from `require('tandem.textobjects').map(buf)` and are removed by
+`setup({ textobjects = false })`. `require('tandem.textobjects').range(capture)`
+returns the `{ start_row, start_col, end_row, end_col }` of the object at the
+cursor, and `select(capture)` selects it.
+
+==============================================================================
+HEALTH							*tandem-health*
+
+`:checkhealth tandem` prints one line per requirement: filetype, parser,
+queries, formatter, language server and compiler. Every failing line names
+the fix.
+
+==============================================================================
+STATUSLINE						*tandem-statusline*
+
+`require('tandem').statusline()` returns `tdm`, plus `lsp` when a client is
+attached, `fmt` when the formatter is executable, `!parser` when the parser
+cannot load and `!compiler` when the compiler is missing. It returns an empty
+string outside Tandem buffers, so it can be added globally:
+
+	:set statusline+=%{v:lua.require'tandem'.statusline()}
+
+==============================================================================
+ vim:tw=78:ts=8:noet:ft=help:norl:
