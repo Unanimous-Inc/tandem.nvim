@@ -2580,6 +2580,42 @@ h.describe('tdm-lsp', function()
     end)
   end)
 
+  h.it('lists the top-level symbols of every Tandem file in the workspace', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+        'export const PI: number = 3.14;',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { area } from "./lib/geometry.tdm";',
+        'fn main(): void {',
+        '  const local = area(2);',
+        '  println(local);',
+        '}',
+        'class Vec { x: number; }',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('workspace/symbol', { query = '' }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'workspace/symbol request failed: ' .. vim.inspect(response))
+      local symbols = response.result
+      local by_name = {}
+      for _, symbol in ipairs(symbols) do
+        by_name[symbol.name] = symbol
+      end
+      h.equal(#symbols, 4, 'expected the four top-level declarations, got ' .. vim.inspect(symbols))
+      h.equal(by_name.main.kind, 12)
+      h.equal(by_name.Vec.kind, 5)
+      h.equal(by_name.area.kind, 12)
+      h.equal(by_name.PI.kind, 14)
+      h.equal(by_name.main.location.uri, vim.uri_from_fname(path))
+      h.equal(by_name.area.location.uri, vim.uri_from_fname(dir .. '/lib/geometry.tdm'))
+      h.ok(by_name['local'] == nil, 'a local declaration must not be a workspace symbol')
+      stop(client_id)
+    end)
+  end)
+
 end)
 
 h.run()
