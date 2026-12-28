@@ -2791,6 +2791,37 @@ h.describe('tdm-lsp', function()
     end)
   end)
 
+  h.it('completes the members of an imported class after a dot', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export class Circle {',
+        '  radius: number;',
+        '  area(): number { return 0; }',
+        '}',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { Circle } from "./lib/geometry.tdm";',
+        'fn main(): void {',
+        '  const c: Circle = new Circle();',
+        '  c.',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 3, character = 4 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local items = response.result.items
+      h.equal(#items, 2, 'expected the two members, got ' .. vim.inspect(items))
+      h.equal(completion_item(items, 'radius').kind, 5)
+      h.equal(completion_item(items, 'area').kind, 2)
+      stop(client_id)
+    end)
+  end)
+
 end)
 
 h.run()
