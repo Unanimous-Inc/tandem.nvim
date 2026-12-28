@@ -973,6 +973,7 @@ class Server {
               documentSymbolProvider: true,
               signatureHelpProvider: { triggerCharacters: ['(', ','] },
               inlayHintProvider: true,
+              workspaceSymbolProvider: true,
             },
           },
         });
