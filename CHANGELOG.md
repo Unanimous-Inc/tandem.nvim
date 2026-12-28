@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `tdm-lsp` advertises `workspace.fileOperations.willRename` and answers
+  `workspace/willRenameFiles`: when a `.tdm` file is renamed or moved, every
+  import source string in the workspace that resolved to the old path is
+  rewritten relative to the importing file, without `.tdm` when the original
+  had none and to the directory itself when the old target was an index. A
+  rename nothing imports, or of a file that is not Tandem source, changes
+  nothing.
 - `package.tdm` is the package manifest, not Tandem source: it gets the filetype
   `tandem-package`, with `#` comments, keys, strings and brackets highlighted by
   `syntax/tandem-package.vim`, and no parser, language server, formatter or text
