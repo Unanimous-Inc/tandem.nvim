@@ -118,6 +118,14 @@ h.describe('tandem help', function()
       h.ok(text:find(tag, 1, true), 'missing tag ' .. tag)
     end
   end)
+
+  h.it('builds the tags without a duplicate', function()
+    with_help(function()
+      local tags = helpers.read(vim.fn.expand(vim.opt.runtimepath:get()[1] .. '/doc/tags'))
+      h.ok(tags:find('\ttandem.txt\t', 1, true), 'expected the tags file to name tandem.txt')
+    end)
+  end)
+
 end)
 
 h.run()
