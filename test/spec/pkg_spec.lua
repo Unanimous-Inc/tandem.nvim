@@ -195,6 +195,27 @@ h.describe('tandem pkg', function()
       end)
     end)
   end)
+
+  h.it('passes pkg arguments before the package directory', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local log = dir .. '/args.log'
+        local compiler = fake_compiler(
+          dir,
+          '#!/bin/sh\nprintf "%s\\n" "$@" > "' .. log .. '"\nprintf "geometry\\t%s/src/main.tdm\\n" "' .. dir .. '"\nexit 0\n'
+        )
+        tandem.config.compiler = compiler
+        helpers.write(dir .. '/package.tdm', { 'name = "geometry"', 'entry = "src/main.tdm"', 'deps = []' })
+        local path = helpers.write(dir .. '/src/app.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        local out = tandem.pkg(buf, { '--quiet' })
+        h.ok(type(out) == 'number', 'expected an output buffer, got ' .. vim.inspect(out))
+        h.equal(vim.fn.readfile(log), { 'pkg', '--quiet', dir })
+        pcall(vim.api.nvim_buf_delete, out, { force = true })
+      end)
+    end)
+  end)
 end)
 
 h.run()
