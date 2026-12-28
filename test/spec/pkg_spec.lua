@@ -145,6 +145,10 @@ h.describe('tandem pkg', function()
       end)
     end)
   end)
+
+  h.it('defines :TandemPkg', function()
+    h.equal(vim.fn.exists(':TandemPkg'), 2)
+  end)
 end)
 
 h.run()
