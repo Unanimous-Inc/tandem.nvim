@@ -1449,6 +1449,61 @@ class Server {
     return links;
   }
 
+  // Completions after a dot: the members of the receiver's type.
+  memberCompletions(uri, analysis, position, cache, match) {
+    const receiverToken = tokenAtPosition(analysis.tokens, {
+      line: position.line,
+      character: match.index,
+    });
+    if (!receiverToken || receiverToken.type !== 'identifier') return null;
+    const found = this.resolveSymbol(uri, analysis, receiverToken, cache);
+    if (!found) return null;
+    let typeName = null;
+    if (
+      found.kind === 'class' ||
+      found.kind === 'interface' ||
+      found.kind === 'enum'
+    ) {
+      typeName = found.name;
+    } else if (typeof found.signature === 'string') {
+      const annotated = /:\s*([A-Za-z_$][A-Za-z0-9_$.]*)/.exec(found.signature);
+      if (annotated) typeName = annotated[1];
+      else {
+        const constructed = /new\s+([A-Za-z_$][A-Za-z0-9_$.]*)/.exec(
+          found.signature
+        );
+        if (constructed) typeName = constructed[1];
+      }
+    }
+    if (!typeName) return null;
+    typeName = typeName.split('.').pop();
+    const prefix = match[2] || '';
+    let members = typeMembers(analysis, typeName);
+    if (!members) {
+      const imported = analysis.imports.get(typeName);
+      if (imported) {
+        const target = this.resolveSymbol(uri, analysis, imported.token, cache);
+        if (target && target.uri) {
+          const text = this.documentText(target.uri);
+          if (text !== null) {
+            members = typeMembers(analyzeDocument(text), typeName);
+          }
+        }
+      }
+    }
+    if (!members) return null;
+    const items = [];
+    for (const member of members.members) {
+      if (prefix && !member.name.startsWith(prefix)) continue;
+      items.push({
+        label: member.name,
+        kind: member.kind === 'method' ? 2 : member.kind === 'enum' ? 20 : 5,
+        detail: `${typeName} ${member.kind}`,
+      });
+    }
+    return items;
+  }
+
   completions(params) {
     const uri = params && params.textDocument ? params.textDocument.uri : null;
     const position = params && params.position ? params.position : null;
@@ -1457,6 +1512,15 @@ class Server {
     if (text === null) return null;
     const analysis = analyzeDocument(text);
     const cache = new Map();
+    const memberLine = text.split('\n')[position.line] || '';
+    const memberBefore = memberLine.slice(0, position.character);
+    const member = /([A-Za-z_$][A-Za-z0-9_$]*)\.([A-Za-z_$][A-Za-z0-9_$]*)?$/.exec(
+      memberBefore
+    );
+    if (member) {
+      const items = this.memberCompletions(uri, analysis, position, cache, member);
+      if (items) return { isIncomplete: false, items };
+    }
     const enclosing = analysis.functions.filter(
       (fn) => position.line >= fn.startLine && position.line <= fn.endLine
     );
