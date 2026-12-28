@@ -859,12 +859,40 @@ function callArguments(tokens, openIndex) {
   return { closeIndex, args };
 }
 
+const SKIPPED_DIRECTORIES = new Set(['node_modules']);
+
+function workspaceFiles(root, limit = 500) {
+  const files = [];
+  const walk = (dir) => {
+    if (files.length >= limit) return;
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (files.length >= limit) return;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name.startsWith('.') || SKIPPED_DIRECTORIES.has(entry.name)) continue;
+        walk(full);
+        continue;
+      }
+      if (entry.isFile() && entry.name.endsWith('.tdm')) files.push(full);
+    }
+  };
+  walk(root);
+  return files;
+}
+
 class Server {
   constructor() {
     this.documents = new Map(); // uri -> { text, version }
     this.diagnostics = new Map(); // uri -> diagnostics from the last publish
     this.buffer = Buffer.alloc(0);
     this.shutdownRequested = false;
+    this.root = null;
   }
 
   listen() {
@@ -920,7 +948,11 @@ class Server {
   handle(message) {
     const { id, method, params } = message;
     switch (method) {
-      case 'initialize':
+      case 'initialize': {
+        const rootUri =
+          (params && (params.rootUri || (params.workspaceFolders && params.workspaceFolders[0] && params.workspaceFolders[0].uri))) ||
+          null;
+        this.root = (rootUri && filePath(rootUri)) || (params && params.rootPath) || null;
         this.send({
           id,
           result: {
@@ -937,12 +969,14 @@ class Server {
               documentLinkProvider: { resolveProvider: false },
               renameProvider: { prepareProvider: true },
               documentSymbolProvider: true,
+              workspaceSymbolProvider: true,
               signatureHelpProvider: { triggerCharacters: ['(', ','] },
               inlayHintProvider: true,
             },
           },
         });
         return;
+      }
       case 'initialized':
         return;
       case 'shutdown':
@@ -1021,6 +1055,10 @@ class Server {
       }
       case 'textDocument/documentSymbol': {
         this.send({ id, result: this.documentSymbols(params) });
+        return;
+      }
+      case 'workspace/symbol': {
+        this.send({ id, result: this.workspaceSymbols(params) });
         return;
       }
       case 'textDocument/signatureHelp': {
@@ -1519,6 +1557,36 @@ class Server {
       }
       symbols.push(symbol);
     }
+    return symbols;
+  }
+
+  workspaceSymbols(params) {
+    const query = params && typeof params.query === 'string' ? params.query.toLowerCase() : '';
+    if (!this.root) return [];
+    const symbols = [];
+    for (const file of workspaceFiles(this.root)) {
+      const uri = pathToFileURL(file).href;
+      const text = this.documentText(uri);
+      if (text === null) continue;
+      const analysis = analyzeDocument(text);
+      const containerName = path.relative(this.root, file).split(path.sep).join('/');
+      for (const declaration of analysis.declarations) {
+        if (declaration.scope !== null) continue;
+        if (query && !declaration.name.toLowerCase().includes(query)) continue;
+        symbols.push({
+          name: declaration.name,
+          kind: SYMBOL_KINDS[declaration.kind] || 13,
+          location: { uri, range: tokenRange(declaration.token) },
+          containerName,
+        });
+      }
+    }
+    symbols.sort(
+      (a, b) =>
+        a.name.localeCompare(b.name) ||
+        a.containerName.localeCompare(b.containerName) ||
+        a.location.range.start.line - b.location.range.start.line
+    );
     return symbols;
   }
 
