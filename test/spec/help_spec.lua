@@ -90,6 +90,19 @@ h.describe('tandem help', function()
     table.sort(missing)
     h.equal(missing, {}, 'functions not in the help file: ' .. table.concat(missing, ', '))
   end)
+
+  h.it('describes every setup option in the help file', function()
+    local tandem = require('tandem')
+    local text = doc_text()
+    local missing = {}
+    for key in pairs(tandem.config) do
+      if not text:find('`' .. key .. '`', 1, true) then
+        missing[#missing + 1] = key
+      end
+    end
+    table.sort(missing)
+    h.equal(missing, {}, 'options not in the help file: ' .. table.concat(missing, ', '))
+  end)
 end)
 
 h.run()
