@@ -12,7 +12,7 @@ semicolons and types.
 ![status](https://img.shields.io/badge/status-v0.1.0-blue)
 
 **Docs status:** documents the plugin against Tandem 4.13.0 and
-tandem-treesitter at `38c8571`, checked at `2316c17`.
+tandem-treesitter at `38c8571`, checked at `173dc8f`.
 
 ## Install
 
