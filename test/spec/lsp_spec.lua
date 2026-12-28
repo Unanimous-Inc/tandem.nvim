@@ -3110,6 +3110,147 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+  h.it('refreshes an open document when a watched file changes', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = helpers.executable(
+        dir .. '/fake-tandem',
+        table.concat({
+          '#!/bin/sh',
+          'cmd="$1"',
+          'file="$2"',
+          'case "$cmd" in',
+          '  check)',
+          '    if grep -q BROKEN "$file"; then',
+          '      printf "%s:1:1: Type error: broken\\n" "$file" >&2',
+          '      exit 1',
+          '    fi',
+          '    exit 0',
+          '    ;;',
+          '  lint) exit 0 ;;',
+          '  fmt) exit 0 ;;',
+          'esac',
+          'exit 0',
+        }, '\n') .. '\n'
+      )
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void {',
+        '  return;',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      h.equal(#vim.diagnostic.get(buf), 0, 'expected no diagnostics before the change')
+      helpers.write(dir .. '/app.tdm', {
+        'BROKEN',
+      })
+      vim.lsp.buf_notify(buf, 'workspace/didChangeWatchedFiles', {
+        changes = { { uri = vim.uri_from_bufnr(buf), type = 2 } },
+      })
+      local arrived = helpers.wait_for(function()
+        return #vim.diagnostic.get(buf) > 0
+      end, TIMEOUT)
+      h.ok(arrived, 'no diagnostics arrived after a watched file change')
+      stop(client_id)
+    end)
+  end)
+  h.it('registers a watcher for .tdm files when the client supports it', function()
+    local function frame(body)
+      return 'Content-Length: ' .. #body .. '\r\n\r\n' .. body
+    end
+    local input = frame('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{"workspace":{"didChangeWatchedFiles":{"dynamicRegistration":true}}}}}')
+      .. frame('{"jsonrpc":"2.0","method":"initialized","params":{}}')
+      .. frame('{"jsonrpc":"2.0","id":2,"method":"shutdown","params":null}')
+      .. frame('{"jsonrpc":"2.0","method":"exit","params":null}')
+    local file = os.tmpname()
+    local handle = io.open(file, 'w')
+    handle:write(input)
+    handle:close()
+    local output = vim.fn.system(
+      vim.fn.shellescape(NODE) .. ' ' .. vim.fn.shellescape(root .. '/bin/tdm-lsp.mjs') .. ' < ' .. vim.fn.shellescape(file)
+    )
+    os.remove(file)
+    h.contains(output, 'client/registerCapability')
+    h.contains(output, 'workspace/didChangeWatchedFiles')
+    h.contains(output, '**/*.tdm')
+  end)
+  h.it('does not register a watcher when the client cannot receive one', function()
+    local function frame(body)
+      return 'Content-Length: ' .. #body .. '\r\n\r\n' .. body
+    end
+    local input = frame('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}')
+      .. frame('{"jsonrpc":"2.0","method":"initialized","params":{}}')
+      .. frame('{"jsonrpc":"2.0","id":2,"method":"shutdown","params":null}')
+      .. frame('{"jsonrpc":"2.0","method":"exit","params":null}')
+    local file = os.tmpname()
+    local handle = io.open(file, 'w')
+    handle:write(input)
+    handle:close()
+    local output = vim.fn.system(
+      vim.fn.shellescape(NODE) .. ' ' .. vim.fn.shellescape(root .. '/bin/tdm-lsp.mjs') .. ' < ' .. vim.fn.shellescape(file)
+    )
+    os.remove(file)
+    h.ok(not output:find('client/registerCapability', 1, true), 'registered a watcher the client cannot receive')
+  end)
+  h.it('ignores the client response to its own registration request', function()
+    local function frame(body)
+      return 'Content-Length: ' .. #body .. '\r\n\r\n' .. body
+    end
+    local input = frame('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{"workspace":{"didChangeWatchedFiles":{"dynamicRegistration":true}}}}}')
+      .. frame('{"jsonrpc":"2.0","method":"initialized","params":{}}')
+      .. frame('{"jsonrpc":"2.0","id":1,"result":null}')
+      .. frame('{"jsonrpc":"2.0","id":2,"method":"shutdown","params":null}')
+      .. frame('{"jsonrpc":"2.0","method":"exit","params":null}')
+    local file = os.tmpname()
+    local handle = io.open(file, 'w')
+    handle:write(input)
+    handle:close()
+    local output = vim.fn.system(
+      vim.fn.shellescape(NODE) .. ' ' .. vim.fn.shellescape(root .. '/bin/tdm-lsp.mjs') .. ' < ' .. vim.fn.shellescape(file)
+    )
+    os.remove(file)
+    local _, requests = output:gsub('"id":1', '')
+    h.equal(requests, 2, 'the server answered the client response: ' .. output)
+  end)
+  h.it('refreshes every open document when a watched file changes', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = helpers.executable(
+        dir .. '/fake-tandem',
+        table.concat({
+          '#!/bin/sh',
+          'cmd="$1"',
+          'file="$2"',
+          'case "$cmd" in',
+          '  check)',
+          '    if grep -q BROKEN "$file"; then',
+          '      printf "%s:1:1: Type error: broken\\n" "$file" >&2',
+          '      exit 1',
+          '    fi',
+          '    exit 0',
+          '    ;;',
+          '  lint) exit 0 ;;',
+          '  fmt) exit 0 ;;',
+          'esac',
+          'exit 0',
+        }, '\n') .. '\n'
+      )
+      local first = helpers.write(dir .. '/one.tdm', { 'fn one(): void {}' })
+      local second = helpers.write(dir .. '/two.tdm', { 'fn two(): void {}' })
+      local buf1, client_id = start(dir, first)
+      local buf2 = helpers.open(second)
+      vim.lsp.buf_attach_client(buf2, client_id)
+      h.equal(#vim.diagnostic.get(buf1), 0, 'expected no diagnostics before the change')
+      h.equal(#vim.diagnostic.get(buf2), 0, 'expected no diagnostics before the change')
+      helpers.write(dir .. '/one.tdm', { 'BROKEN' })
+      helpers.write(dir .. '/two.tdm', { 'BROKEN' })
+      vim.lsp.buf_notify(buf1, 'workspace/didChangeWatchedFiles', {
+        changes = { { uri = vim.uri_from_bufnr(buf1), type = 2 } },
+      })
+      local arrived = helpers.wait_for(function()
+        return #vim.diagnostic.get(buf1) > 0 and #vim.diagnostic.get(buf2) > 0
+      end, TIMEOUT)
+      h.ok(arrived, 'both open documents should refresh after a watched file change')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()

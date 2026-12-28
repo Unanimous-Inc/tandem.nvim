@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `tdm-lsp` refreshes every open document's diagnostics when a `.tdm` file
+  changes on disk: on `initialize` it records whether the client accepts
+  dynamic file watchers, asks such a client to watch `**/*.tdm`
+  (`client/registerCapability` with `workspace/didChangeWatchedFiles`), and on
+  `workspace/didChangeWatchedFiles` re-runs `tandem check` and `tandem lint`
+  for each open document. A client that cannot register watchers gets no
+  registration, and a response to the server's own request is ignored.
 - `tdm-lsp` advertises `implementationProvider` and answers
   `textDocument/implementation`: on an interface's name it lists the classes
   that declare `implements` with that interface, and on an interface member it

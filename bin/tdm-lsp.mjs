@@ -1057,6 +1057,8 @@ class Server {
     this.documents = new Map(); // uri -> { text, version }
     this.diagnostics = new Map(); // uri -> diagnostics from the last publish
     this.roots = []; // workspace folder uris from initialize
+    this.clientWatches = false; // the client accepts dynamic file watchers
+    this.nextRequestId = 1;
     this.buffer = Buffer.alloc(0);
     this.shutdownRequested = false;
   }
@@ -1113,9 +1115,17 @@ class Server {
 
   handle(message) {
     const { id, method, params } = message;
+    if (typeof method !== 'string') return;
     switch (method) {
       case 'initialize':
         this.roots = [];
+        this.clientWatches = !!(
+          params &&
+          params.capabilities &&
+          params.capabilities.workspace &&
+          params.capabilities.workspace.didChangeWatchedFiles &&
+          params.capabilities.workspace.didChangeWatchedFiles.dynamicRegistration
+        );
         if (params && typeof params.rootUri === 'string') this.roots.push(params.rootUri);
         if (params && Array.isArray(params.workspaceFolders)) {
           for (const folder of params.workspaceFolders) {
@@ -1150,6 +1160,7 @@ class Server {
         });
         return;
       case 'initialized':
+        if (this.clientWatches) this.registerFileWatchers();
         return;
       case 'shutdown':
         this.shutdownRequested = true;
@@ -1178,6 +1189,10 @@ class Server {
       case 'textDocument/didSave':
         this.publish(params.textDocument.uri);
         return;
+      case 'workspace/didChangeWatchedFiles': {
+        for (const uri of this.documents.keys()) this.publish(uri);
+        return;
+      }
       case 'textDocument/didClose':
         this.documents.delete(params.textDocument.uri);
         this.notify('textDocument/publishDiagnostics', {
@@ -1252,6 +1267,26 @@ class Server {
       default:
         if (id !== undefined) this.send({ id, result: null });
     }
+  }
+
+  // Ask the client to watch .tdm files, so a change to an imported file
+  // refreshes every open document's diagnostics.
+  registerFileWatchers() {
+    this.send({
+      id: this.nextRequestId++,
+      method: 'client/registerCapability',
+      params: {
+        registrations: [
+          {
+            id: 'tdm-lsp-watched-files',
+            method: 'workspace/didChangeWatchedFiles',
+            registerOptions: {
+              watchers: [{ globPattern: '**/*.tdm' }],
+            },
+          },
+        ],
+      },
+    });
   }
 
   publish(uri) {
