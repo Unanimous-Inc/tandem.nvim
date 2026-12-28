@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `tdm-lsp` advertises `typeHierarchyProvider` and answers
+  `textDocument/prepareTypeHierarchy`, `typeHierarchy/supertypes` and
+  `typeHierarchy/subtypes`: the class, interface or enum a name refers to, the
+  declarations its `extends` and `implements` clauses name (an imported parent
+  pointing at its own file), and the classes in the file that extend or
+  implement it. A member or a binding prepares nothing and a leaf class has no
+  subtypes. `scripts/probe.lua` reports `typeHierarchyProvider`.
+- tests for the capability and the prepared item, the supertypes of a class
+  that both extends and implements, the subtypes of an interface, and the
+  subtypes of a base class and of a leaf.
 - `tdm-lsp` resolves a member after a `.` for hover and definition: the
   receiver's type is read from its annotation, and the member the type declares
   is found in the current file or in the file that type is imported from. The
