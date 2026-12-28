@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `tdm-lsp` completes the path inside an import source string: the `.tdm`
+  files and folders of the directory the string names, relative to the
+  importing file (folders first, each replacing the string's text), filtered by
+  what is typed after the last `/`. A directory that does not exist returns an
+  empty list, and `/` joins `.` as a completion trigger character.
 - `tdm-lsp` advertises `typeHierarchyProvider` and answers
   `textDocument/prepareTypeHierarchy`, `typeHierarchy/supertypes` and
   `typeHierarchy/subtypes`: the class, interface or enum a name refers to, the
