@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `:help tandem` documents the plugin: every `:Tandem` command, the `setup()`
+  options, the module functions, the filetypes and the text objects.
+  `scripts/install.fish` installs `doc/tandem.txt` and builds its tags.
 - `tdm-lsp` advertises `semanticTokensProvider` and answers
   `textDocument/semanticTokens/full`: every identifier in the document is
   classified as the declaration it names (function, class, interface, enum,
