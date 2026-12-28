@@ -174,6 +174,24 @@ h.describe('tandem repl', function()
       end)
     end)
   end)
+
+  h.it('forgets a session whose process exited', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        tandem.config.compiler = helpers.executable(
+          dir .. '/tandem',
+          '#!/bin/sh\necho "leaving"\nexit 0\n'
+        )
+        local buf = helpers.open(package_dir(dir))
+        local repl = tandem.repl_start(buf)
+        h.ok(wait_for_text(repl, 'leaving'), 'expected the process output')
+        h.ok(helpers.wait_for(function()
+          return tandem.repl_buf() == nil
+        end, 5000), 'expected the finished session to be forgotten')
+      end)
+    end)
+  end)
 end)
 
 h.run()
