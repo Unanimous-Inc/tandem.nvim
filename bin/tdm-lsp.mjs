@@ -800,6 +800,62 @@ function signatureParameters(signature) {
   return parameters;
 }
 
+// The fields, methods and enum members declared in a type's body.
+function typeMembers(analysis, name) {
+  const declaration = analysis.declarations.find(
+    (d) =>
+      d.name === name &&
+      (d.kind === 'class' || d.kind === 'interface' || d.kind === 'enum')
+  );
+  if (!declaration) return null;
+  const tokens = analysis.tokens;
+  const index = tokens.indexOf(declaration.token);
+  if (index === -1) return null;
+  let open = index;
+  while (
+    open < tokens.length &&
+    !(tokens[open].type === 'punct' && tokens[open].text === '{')
+  ) {
+    open++;
+  }
+  if (open >= tokens.length) return null;
+  const members = [];
+  let depth = 0;
+  for (let k = open; k < tokens.length; k++) {
+    const token = tokens[k];
+    if (token.type === 'punct') {
+      if (token.text === '{' || token.text === '(' || token.text === '[') depth++;
+      else if (token.text === '}' || token.text === ')' || token.text === ']') {
+        depth--;
+        if (depth === 0) break;
+        continue;
+      }
+    }
+    if (depth !== 1 || token.type !== 'identifier') continue;
+    const next = tokens[k + 1];
+    if (!next) continue;
+    if (next.type !== 'punct') continue;
+    const after = tokens[k + 2];
+    if (next.text === ':') members.push({ name: token.text, kind: 'field' });
+    else if (
+      next.text === '?' &&
+      after &&
+      after.type === 'punct' &&
+      after.text === ':'
+    ) {
+      members.push({ name: token.text, kind: 'field' });
+    } else if (next.text === '(' || next.text === '<') {
+      members.push({ name: token.text, kind: 'method' });
+    } else if (
+      declaration.kind === 'enum' &&
+      (next.text === '=' || next.text === ',')
+    ) {
+      members.push({ name: token.text, kind: 'enum' });
+    }
+  }
+  return { declaration, members };
+}
+
 function callAtPosition(analysis, position) {
   const { tokens, starts } = analysis;
   const offset = offsetAt(starts, position.line, position.character);
