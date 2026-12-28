@@ -107,6 +107,7 @@ queries and starts tree-sitter itself.
 | Type definition | `tdm-lsp` jumps to the declaration of the type a symbol names: its annotation, the type it is built with `new`, or the class/interface/enum/type itself, in the same file or the file an import names |
 | Implementation | `tdm-lsp` lists the classes that implement the interface under the cursor, or each implementing class's member of the same name for an interface member |
 | Call hierarchy | `tdm-lsp` lists the callers of the function under the cursor and the calls it makes, across the workspace's `.tdm` files |
+| Type hierarchy | `tdm-lsp` lists the supertypes and subtypes of the class, interface or enum under the cursor |
 | References | `tdm-lsp` lists every use of the name under the cursor in the current file and, for an import, the imported file; `includeDeclaration` controls whether the declaration is included |
 | Document highlights | `tdm-lsp` highlights the declaration and every use of the name under the cursor in the current file, marking the declaration as a write and uses as reads |
 | Completion | `tdm-lsp` completes declarations in scope, imported bindings and Tandem keywords, filtered by the prefix before the cursor; after a `.` it completes the fields, methods and enum members of the receiver's type |
@@ -176,6 +177,15 @@ interface, and with the cursor on an interface member it lists each
 implementing class's member of the same name. Only the current file is
 searched; a name that is not inside an interface, or an interface nobody
 implements, returns nothing. Run `vim.lsp.buf.implementation()`.
+
+`tdm-lsp` also answers `textDocument/prepareTypeHierarchy`,
+`typeHierarchy/supertypes` and `typeHierarchy/subtypes`. With the cursor on a
+class, interface or enum — by name, or on a name that refers to one — the
+supertypes are what its `extends` and `implements` clauses name, resolved to
+their declarations (an imported parent points at its own file), and the
+subtypes are the classes in the file that extend or implement it. A leaf class
+returns nothing. Run `vim.lsp.buf.typehierarchy('supertypes')` and
+`vim.lsp.buf.typehierarchy('subtypes')`.
 
 `tdm-lsp` also answers `textDocument/prepareCallHierarchy`,
 `callHierarchy/incomingCalls` and `callHierarchy/outgoingCalls`. With the
