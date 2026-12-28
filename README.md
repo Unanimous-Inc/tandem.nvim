@@ -102,8 +102,8 @@ queries and starts tree-sitter itself.
 | Compiler output | `:TandemIr [args...]` and `:TandemAsm [args...]` print the LLVM IR or assembly for the current saved `.tdm` file in a scratch buffer |
 | Code actions | `tdm-lsp` quick fixes: rename an unused binding to `_name`, insert a missing `;` at the end of the previous line |
 | LSP commands | `:TandemLspStart`, `:TandemLspStop` and `:TandemLspRestart` for the current Tandem buffer |
-| Hover | `tdm-lsp` shows the declaration of the name under the cursor: a function signature, a class/interface/enum/type header, a `let`/`const` line, a parameter's `name: type`, or the declaration an import names in the imported file |
-| Definition | `tdm-lsp` jumps to the declaration of the name under the cursor, in the same file or in the file an import names |
+| Hover | `tdm-lsp` shows the declaration of the name under the cursor: a function signature, a class/interface/enum/type header, a `let`/`const` line, a parameter's `name: type`, the declaration an import names in the imported file, or the member a `.` accesses |
+| Definition | `tdm-lsp` jumps to the declaration of the name under the cursor or the member a `.` accesses, in the same file or in the file an import names |
 | Type definition | `tdm-lsp` jumps to the declaration of the type a symbol names: its annotation, the type it is built with `new`, or the class/interface/enum/type itself, in the same file or the file an import names |
 | Implementation | `tdm-lsp` lists the classes that implement the interface under the cursor, or each implementing class's member of the same name for an interface member |
 | References | `tdm-lsp` lists every use of the name under the cursor in the current file and, for an import, the imported file; `includeDeclaration` controls whether the declaration is included |
@@ -152,6 +152,14 @@ names the file it came from. Hover shows the declaration as a `tandem` code
 block; definition returns the declaration's location. Run
 `vim.lsp.buf.hover()` (`K`) and `vim.lsp.buf.definition()` (`gd`); both return
 nothing for a name the server cannot find a declaration for.
+
+After a `.`, hover and definition resolve the member on the type of the value
+before the dot: in `v.add(v)` the receiver `v` is typed by its annotation and
+`add` resolves to the member the class or interface declares, in the current
+file or in the file that type is imported from. The hover shows the member's
+declaration and names the imported file when the type came from an import; a
+member the type does not declare, or a receiver whose type the server cannot
+find, returns nothing.
 
 `tdm-lsp` also answers `textDocument/typeDefinition`: the declaration of the
 type the symbol under the cursor names. A `let`/`const` or parameter takes the
