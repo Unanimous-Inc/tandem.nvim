@@ -15,6 +15,12 @@
   bindings of the file the import names (a directory index included), each with
   its kind and signature, filtered by the name typed after the brace or the
   last comma. A module that cannot be found returns an empty list.
+- `:TandemRepl` opens `tandem repl` in a terminal split for the current file's
+  package directory, `:TandemReplSend` sends the current line or a range to
+  the running session and `:TandemReplStop` ends it. `tandem.repl_start`,
+  `tandem.repl_send`, `tandem.repl_stop`, `tandem.repl_command` and
+  `tandem.repl_buf` expose the same session.
+
 - `tdm-lsp` completes the path inside an import source string: the `.tdm`
   files and folders of the directory the string names, relative to the
   importing file (folders first, each replacing the string's text), filtered by
