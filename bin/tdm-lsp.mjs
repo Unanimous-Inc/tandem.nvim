@@ -1105,6 +1105,10 @@ class Server {
         this.send({ id, result: this.definition(params) });
         return;
       }
+      case 'textDocument/typeDefinition': {
+        this.send({ id, result: this.typeDefinition(params) });
+        return;
+      }
       case 'textDocument/references': {
         this.send({ id, result: this.references(params) });
         return;
@@ -1343,6 +1347,63 @@ class Server {
         end: { line: found.token.endLine, character: found.token.endCharacter },
       },
     };
+  }
+
+  // The declaration of the type a symbol names.
+  typeDefinition(params) {
+    const uri = params && params.textDocument ? params.textDocument.uri : null;
+    const position = params && params.position ? params.position : null;
+    if (!uri || !position) return null;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const token = tokenAtPosition(analysis.tokens, position);
+    if (!token || token.type !== 'identifier') return null;
+    const cache = new Map();
+    const found = this.resolveSymbol(uri, analysis, token, cache);
+    if (!found) return null;
+    const declared = declaredTypeName(found);
+    if (!declared) return null;
+    const typeName = declared.split('.').pop();
+    const isTypeDeclaration = (d) =>
+      d.kind === 'class' ||
+      d.kind === 'interface' ||
+      d.kind === 'enum' ||
+      d.kind === 'type';
+    const local = analysis.declarations.find(
+      (d) => d.name === typeName && isTypeDeclaration(d)
+    );
+    if (local) {
+      return {
+        uri,
+        range: declarationRange(text, analysis.starts, analysis, local),
+      };
+    }
+    const imported = analysis.imports.get(typeName);
+    if (imported) {
+      const target = this.resolveSymbol(uri, analysis, imported.token, cache);
+      if (target && target.uri) {
+        const targetText = this.documentText(target.uri);
+        if (targetText !== null) {
+          const targetAnalysis = analyzeDocument(targetText);
+          const declaration = targetAnalysis.declarations.find(
+            (d) => d.name === typeName && isTypeDeclaration(d)
+          );
+          if (declaration) {
+            return {
+              uri: target.uri,
+              range: declarationRange(
+                targetText,
+                targetAnalysis.starts,
+                targetAnalysis,
+                declaration
+              ),
+            };
+          }
+        }
+      }
+    }
+    return null;
   }
 
   references(params) {
