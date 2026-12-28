@@ -3372,6 +3372,39 @@ h.describe('tdm-lsp call hierarchy', function()
       stop(client_id)
     end)
   end)
+
+  h.it('finds a caller in another file that imports the function', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local lib = helpers.write(dir .. '/lib.tdm', {
+        'export fn twice(x: number): number {',
+        '  return x * 2;',
+        '}',
+      })
+      helpers.write(dir .. '/app.tdm', {
+        'import { twice } from "./lib.tdm";',
+        '',
+        'fn caller(): number {',
+        '  return twice(2);',
+        '}',
+      })
+      local buf, client_id = start(dir, lib)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local prepared = client:request_sync('textDocument/prepareCallHierarchy', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 12 },
+      }, TIMEOUT, buf)
+      h.ok(prepared ~= nil and prepared.err == nil, 'prepare failed: ' .. vim.inspect(prepared))
+      local items = prepared.result
+      h.ok(items ~= nil and #items == 1, 'expected the library item, got ' .. vim.inspect(items))
+      local calls = client:request_sync('callHierarchy/incomingCalls', { item = items[1] }, TIMEOUT, buf)
+      h.ok(calls ~= nil and calls.err == nil, 'incoming failed: ' .. vim.inspect(calls))
+      local found = calls.result or {}
+      h.equal(#found, 1, 'expected one caller across files, got ' .. vim.inspect(found))
+      h.equal(found[1].from.name, 'caller')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
