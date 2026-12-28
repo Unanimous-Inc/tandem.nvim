@@ -1057,6 +1057,8 @@ class Server {
     this.documents = new Map(); // uri -> { text, version }
     this.diagnostics = new Map(); // uri -> diagnostics from the last publish
     this.roots = []; // workspace folder uris from initialize
+    this.clientWatches = false; // the client accepts dynamic file watchers
+    this.nextRequestId = 1;
     this.buffer = Buffer.alloc(0);
     this.shutdownRequested = false;
   }
@@ -1116,6 +1118,13 @@ class Server {
     switch (method) {
       case 'initialize':
         this.roots = [];
+        this.clientWatches = !!(
+          params &&
+          params.capabilities &&
+          params.capabilities.workspace &&
+          params.capabilities.workspace.didChangeWatchedFiles &&
+          params.capabilities.workspace.didChangeWatchedFiles.dynamicRegistration
+        );
         if (params && typeof params.rootUri === 'string') this.roots.push(params.rootUri);
         if (params && Array.isArray(params.workspaceFolders)) {
           for (const folder of params.workspaceFolders) {
