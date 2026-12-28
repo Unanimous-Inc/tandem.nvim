@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `package.tdm` is the package manifest, not Tandem source: it gets the filetype
+  `tandem-package`, with `#` comments, keys, strings and brackets highlighted by
+  `syntax/tandem-package.vim`, and no parser, language server, formatter or text
+  objects attach to it. `:TandemPkg` still works from a manifest buffer.
 - `:help tandem` documents the plugin: every `:Tandem` command, the `setup()`
   options, the module functions, the filetypes and the text objects.
   `scripts/install.fish` installs `doc/tandem.txt` and builds its tags.
