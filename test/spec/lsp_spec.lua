@@ -3253,4 +3253,46 @@ h.describe('tdm-lsp', function()
   end)
 end)
 
+
+h.describe('tdm-lsp call hierarchy', function()
+  h.it('advertises callHierarchyProvider and prepares an item for a function', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn helper(x: number): number {',
+        '  return x + 1;',
+        '}',
+        '',
+        'const value = 1;',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/prepareCallHierarchy', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 4 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'prepare failed: ' .. vim.inspect(response))
+      local items = response.result
+      h.ok(items ~= nil and #items == 1, 'expected one item, got ' .. vim.inspect(items))
+      h.equal(items[1].name, 'helper')
+      h.equal(items[1].kind, 12)
+      h.equal(items[1].selectionRange.start.line, 0)
+      h.equal(items[1].selectionRange.start.character, 3)
+      h.equal(items[1].range['end'].line, 2)
+      h.ok(
+        client.server_capabilities.callHierarchyProvider == true,
+        'expected callHierarchyProvider in the capabilities'
+      )
+
+      local named = client:request_sync('textDocument/prepareCallHierarchy', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 4, character = 7 },
+      }, TIMEOUT, buf)
+      h.ok(named ~= nil and named.err == nil, 'prepare on a binding failed: ' .. vim.inspect(named))
+      h.equal(named.result, nil, 'a binding is not a call hierarchy item')
+      stop(client_id)
+    end)
+  end)
+end)
+
 h.run()
