@@ -2326,6 +2326,8 @@ class Server {
     const text = this.documentText(uri);
     if (text === null) return null;
     const analysis = analyzeDocument(text);
+    const importNames = this.importNameCompletions(uri, analysis, position, text);
+    if (importNames) return importNames;
     const importItems = this.importPathCompletions(uri, analysis, position);
     if (importItems) return importItems;
     const cache = new Map();
