@@ -2241,6 +2241,8 @@ class Server {
     const text = this.documentText(uri);
     if (text === null) return null;
     const analysis = analyzeDocument(text);
+    const importItems = this.importPathCompletions(uri, analysis, position);
+    if (importItems) return importItems;
     const cache = new Map();
     const memberLine = text.split('\n')[position.line] || '';
     const memberBefore = memberLine.slice(0, position.character);
