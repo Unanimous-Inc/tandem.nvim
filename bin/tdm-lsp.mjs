@@ -857,7 +857,9 @@ function enclosingTypeDeclaration(analysis, index) {
       continue;
     }
     const body = typeBodyRange(analysis, declaration);
-    if (body && index > body.open && index < body.close) {
+    if (!body) continue;
+    const name = analysis.tokens.indexOf(declaration.token);
+    if (index === name || (index > body.open && index < body.close)) {
       return { declaration, body };
     }
   }
