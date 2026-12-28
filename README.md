@@ -111,7 +111,7 @@ queries and starts tree-sitter itself.
 | Type hierarchy | `tdm-lsp` lists the supertypes and subtypes of the class, interface or enum under the cursor |
 | References | `tdm-lsp` lists every use of the name under the cursor in the current file and, for an import, the imported file; `includeDeclaration` controls whether the declaration is included |
 | Document highlights | `tdm-lsp` highlights the declaration and every use of the name under the cursor in the current file, marking the declaration as a write and uses as reads |
-| Completion | `tdm-lsp` completes declarations in scope, imported bindings and Tandem keywords, filtered by the prefix before the cursor; after a `.` it completes the fields, methods and enum members of the receiver's type, and inside an import source string it completes the `.tdm` files and folders of the directory the string names |
+| Completion | `tdm-lsp` completes declarations in scope, imported bindings and Tandem keywords, filtered by the prefix before the cursor; after a `.` it completes the fields, methods and enum members of the receiver's type, inside an import source string it completes the `.tdm` files and folders of the directory the string names, and inside an import's braces the names the imported module exports |
 | Document links | `tdm-lsp` links each import source string to the imported file, resolving `.tdm` and directory-index imports |
 | Rename | `tdm-lsp` renames the name under the cursor and its uses: a local binding or parameter in the current file, a named import in the current file and the imported file, and an alias or default import only in the current file; `prepareRename` reports the range and placeholder |
 | Document symbols | `tdm-lsp` lists top-level functions, classes, interfaces, enums, types, externs, `let`/`const` bindings and function parameters for the outline |
@@ -236,6 +236,13 @@ to the importing file: folders first with a trailing `/`, then the `.tdm`
 files, each replacing the string's text. What is typed after the last `/`
 filters the list, a directory that does not exist returns an empty list, and
 `/` is a completion trigger character too.
+
+Inside an import's braces (`import { … } from "./lib/geometry.tdm"`) completion
+lists the names the module exports — its functions, classes, interfaces, enums,
+types and `let`/`const` bindings marked `export` — each with its kind and
+signature. A declaration the module does not export is not offered, the name
+typed after the brace or the last comma filters the list, and a module that
+cannot be found returns an empty list.
 
 `tdm-lsp` also answers `textDocument/documentLink` for import statements: each
 import source string becomes a link to the imported file, resolving a missing

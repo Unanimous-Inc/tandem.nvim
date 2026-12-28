@@ -707,6 +707,39 @@ function findDefaultExport(analysis) {
   return null;
 }
 
+// The declarations an `export` makes importable by name.
+function exportedDeclarations(analysis) {
+  const { tokens, declarations } = analysis;
+  const exported = [];
+  const seen = new Set();
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token.type !== 'identifier' || token.text !== 'export') continue;
+    let j = i + 1;
+    if (tokens[j] && tokens[j].type === 'identifier' && tokens[j].text === 'default') continue;
+    if (tokens[j] && tokens[j].type === 'identifier' && tokens[j].text === 'async') j++;
+    const keyword = tokens[j];
+    if (
+      !keyword ||
+      keyword.type !== 'identifier' ||
+      !['fn', 'class', 'interface', 'enum', 'type', 'let', 'const', 'extern'].includes(
+        keyword.text
+      )
+    ) {
+      continue;
+    }
+    const nameToken = tokens[j + 1];
+    if (!nameToken || nameToken.type !== 'identifier') continue;
+    const found = declarations.find(
+      (d) => d.kind !== 'parameter' && d.token === nameToken
+    );
+    if (!found || seen.has(found.name)) continue;
+    seen.add(found.name);
+    exported.push(found);
+  }
+  return exported;
+}
+
 function resolveImport(fromFile, source) {
   if (typeof source !== 'string' || !source.startsWith('.')) return null;
   const base = path.resolve(path.dirname(fromFile), source);
@@ -2175,6 +2208,54 @@ class Server {
     return items;
   }
 
+  // Completions inside an import's braces: the names the imported module
+  // exports.
+  importNameCompletions(uri, analysis, position, text) {
+    const tokens = analysis.tokens;
+    const fromIndex = tokens.findIndex(
+      (t) =>
+        t.line === position.line &&
+        t.character > position.character &&
+        t.type === 'identifier' &&
+        t.text === 'from'
+    );
+    if (fromIndex < 1) return null;
+    const sourceToken = tokens[fromIndex + 1];
+    if (!sourceToken || sourceToken.type !== 'string') return null;
+    let open = null;
+    for (let i = 0; i < fromIndex; i++) {
+      const t = tokens[i];
+      if (t.line !== position.line || t.type !== 'punct') continue;
+      if (t.endCharacter > position.character) continue;
+      if (t.text === '{') open = t;
+      if (t.text === '}' && open) open = null;
+    }
+    if (!open || open.endCharacter > position.character) return null;
+    const file = filePath(uri);
+    if (!file) return null;
+    const target = resolveImport(file, sourceToken.text);
+    if (!target) return { isIncomplete: false, items: [] };
+    let targetText;
+    try {
+      targetText = fs.readFileSync(target, 'utf8');
+    } catch {
+      return { isIncomplete: false, items: [] };
+    }
+    const line = text.split('\n')[position.line] || '';
+    const match = /[A-Za-z_$][A-Za-z0-9_$]*$/.exec(line.slice(0, position.character));
+    const prefix = match ? match[0] : '';
+    const items = [];
+    for (const declaration of exportedDeclarations(analyzeDocument(targetText))) {
+      if (prefix && !declaration.name.startsWith(prefix)) continue;
+      items.push({
+        label: declaration.name,
+        kind: COMPLETION_KINDS[declaration.kind] || 6,
+        detail: declaration.signature,
+      });
+    }
+    return { isIncomplete: false, items };
+  }
+
   // Completions inside an import source string: the `.tdm` files and folders
   // under the directory the string names.
   importPathCompletions(uri, analysis, position) {
@@ -2246,6 +2327,8 @@ class Server {
     const text = this.documentText(uri);
     if (text === null) return null;
     const analysis = analyzeDocument(text);
+    const importNames = this.importNameCompletions(uri, analysis, position, text);
+    if (importNames) return importNames;
     const importItems = this.importPathCompletions(uri, analysis, position);
     if (importItems) return importItems;
     const cache = new Map();

@@ -3409,6 +3409,153 @@ h.describe('tdm-lsp', function()
     end)
   end)
 
+local IMPORT_EXPORTS_LIB = {
+  'export class Circle {',
+  '  radius: number;',
+  '  area(): number { return 0; }',
+  '}',
+  'export const PI: number = 3.14;',
+  'export fn perimeter(r: number): number { return 0; }',
+  'const hidden: number = 1;',
+  'export type Radius = number;',
+  'export enum Kind { A = 1, B }',
+}
+
+  h.it('completes the names an imported module exports', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', IMPORT_EXPORTS_LIB)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { } from "./lib/geometry.tdm";',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 9 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local items = response.result.items
+      local labels = {}
+      for _, item in ipairs(items) do
+        table.insert(labels, item.label)
+      end
+      table.sort(labels)
+      h.equal(table.concat(labels, ','), 'Circle,Kind,PI,Radius,perimeter')
+      h.equal(completion_item(items, 'Circle').kind, 7)
+      h.equal(completion_item(items, 'perimeter').kind, 3)
+      h.equal(completion_item(items, 'PI').kind, 21)
+      h.equal(completion_item(items, 'Kind').kind, 13)
+      h.equal(completion_item(items, 'Radius').kind, 25)
+      h.equal(completion_item(items, 'hidden'), nil)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('filters the imported names by the typed prefix', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', IMPORT_EXPORTS_LIB)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { Ci } from "./lib/geometry.tdm";',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 11 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local items = response.result.items
+      h.equal(#items, 1, 'expected only the matching export, got ' .. vim.inspect(items))
+      h.equal(items[1].label, 'Circle')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('completes the exports again after a comma inside the braces', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', IMPORT_EXPORTS_LIB)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { Circle, } from "./lib/geometry.tdm";',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 17 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local items = response.result.items
+      h.equal(#items, 5, 'expected the five exports, got ' .. vim.inspect(items))
+      h.equal(completion_item(items, 'Circle').kind, 7)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns nothing for an import whose module cannot be found', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { } from "./lib/nope.tdm";',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 9 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      h.equal(#response.result.items, 0)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('leaves completion after the braces to the normal list', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', IMPORT_EXPORTS_LIB)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { Circle } from "./lib/geometry.tdm";',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 44 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local items = response.result.items
+      h.ok(completion_item(items, 'abstract') ~= nil, 'expected the keyword list after the import: ' .. vim.inspect(items))
+      stop(client_id)
+    end)
+  end)
+
+  h.it('completes the exports of a module imported through a directory index', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/pkg/index.tdm', {
+        'export fn helper(): void {}',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { } from "./lib/pkg";',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 9 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local items = response.result.items
+      h.equal(#items, 1, 'expected the index export, got ' .. vim.inspect(items))
+      h.equal(items[1].label, 'helper')
+      h.equal(items[1].kind, 3)
+      stop(client_id)
+    end)
+  end)
+
   h.it('lists the folders an import source string can reach', function()
     helpers.with_tempdir(function(dir)
       vim.env.TANDEM_BIN = fake_tandem(dir)
