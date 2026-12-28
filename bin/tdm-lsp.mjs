@@ -2193,7 +2193,7 @@ class Server {
     if (!file) return null;
     const typedLength = Math.max(position.character - token.character - 1, 0);
     const typed = token.text.slice(0, Math.min(typedLength, token.text.length));
-    if (typed && !typed.startsWith('.')) return null;
+    if (typed && !typed.startsWith('.')) return { isIncomplete: false, items: [] };
     const slash = typed.lastIndexOf('/');
     const dirPart = typed ? typed.slice(0, slash + 1) : './';
     const prefix = typed ? typed.slice(slash + 1) : '';
@@ -2202,7 +2202,7 @@ class Server {
     try {
       entries = fs.readdirSync(directory, { withFileTypes: true });
     } catch {
-      return null;
+      return { isIncomplete: false, items: [] };
     }
     const range = {
       start: { line: token.line, character: token.character + 1 },
