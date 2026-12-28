@@ -3072,6 +3072,27 @@ h.describe('tdm-lsp', function()
     end)
   end)
 
+  h.it('returns nil for implementations of an interface nobody implements', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'interface Shape {',
+        '  area(): number;',
+        '}',
+        'fn main(): void {}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/implementation', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 12 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'implementation request failed: ' .. vim.inspect(response))
+      h.equal(response.result, nil)
+      stop(client_id)
+    end)
+  end)
+
 end)
 
 h.run()
