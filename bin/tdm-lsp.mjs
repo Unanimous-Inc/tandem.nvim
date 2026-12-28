@@ -2179,20 +2179,19 @@ class Server {
   // under the directory the string names.
   importPathCompletions(uri, analysis, position) {
     const tokens = analysis.tokens;
-    const token = tokens.find(
-      (t) =>
-        t.type === 'string' &&
-        t.line === position.line &&
-        position.character >= t.character &&
-        position.character <= t.endCharacter
-    );
+    const token = tokens.find((t) => {
+      if (t.type !== 'string' || t.line !== position.line) return false;
+      if (position.character < t.character) return false;
+      return t.endLine === t.line ? position.character <= t.endCharacter : true;
+    });
     if (!token) return null;
     const prev = tokens[tokens.indexOf(token) - 1];
     if (!prev || prev.type !== 'identifier' || prev.text !== 'from') return null;
     const file = filePath(uri);
     if (!file) return null;
+    const firstLine = token.text.split('\n')[0];
     const typedLength = Math.max(position.character - token.character - 1, 0);
-    const typed = token.text.slice(0, Math.min(typedLength, token.text.length));
+    const typed = firstLine.slice(0, Math.min(typedLength, firstLine.length));
     if (typed && !typed.startsWith('.')) return { isIncomplete: false, items: [] };
     const slash = typed.lastIndexOf('/');
     const dirPart = typed ? typed.slice(0, slash + 1) : './';
@@ -2206,7 +2205,13 @@ class Server {
     }
     const range = {
       start: { line: token.line, character: token.character + 1 },
-      end: { line: token.endLine, character: token.endCharacter - 1 },
+      end: {
+        line: token.line,
+        character:
+          token.endLine === token.line
+            ? token.endCharacter - 1
+            : token.character + 1 + firstLine.length,
+      },
     };
     const items = [];
     for (const entry of entries) {
