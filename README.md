@@ -106,7 +106,7 @@ queries and starts tree-sitter itself.
 | Definition | `tdm-lsp` jumps to the declaration of the name under the cursor, in the same file or in the file an import names |
 | References | `tdm-lsp` lists every use of the name under the cursor in the current file and, for an import, the imported file; `includeDeclaration` controls whether the declaration is included |
 | Document highlights | `tdm-lsp` highlights the declaration and every use of the name under the cursor in the current file, marking the declaration as a write and uses as reads |
-| Completion | `tdm-lsp` completes declarations in scope, imported bindings and Tandem keywords, filtered by the prefix before the cursor |
+| Completion | `tdm-lsp` completes declarations in scope, imported bindings and Tandem keywords, filtered by the prefix before the cursor; after a `.` it completes the fields, methods and enum members of the receiver's type |
 | Document links | `tdm-lsp` links each import source string to the imported file, resolving `.tdm` and directory-index imports |
 | Rename | `tdm-lsp` renames the name under the cursor and its uses: a local binding or parameter in the current file, a named import in the current file and the imported file, and an alias or default import only in the current file; `prepareRename` reports the range and placeholder |
 | Document symbols | `tdm-lsp` lists top-level functions, classes, interfaces, enums, types, externs, `let`/`const` bindings and function parameters for the outline |
@@ -164,6 +164,14 @@ kind and a detail line with the declaration signature, the import source, or
 `keyword`; a scoped declaration wins when a name collides with a top-level
 one. Items are filtered by the identifier prefix before the cursor, and a
 missing file returns nothing.
+
+After a `.` it lists the members of the receiver's type instead: the fields
+and methods of a class or interface (and the enum's members), with the field
+and method kinds. The receiver's type comes from its declaration — a
+`let`/`const` annotation (`const v: Vec = …`), a parameter annotation, a
+`new Type(…)`, or a class name used directly — and the type may be declared in
+the current file or imported from another. The name after the dot filters the
+list, and `completionProvider` declares `.` as a trigger character.
 
 `tdm-lsp` also answers `textDocument/documentLink` for import statements: each
 import source string becomes a link to the imported file, resolving a missing
