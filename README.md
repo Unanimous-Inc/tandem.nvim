@@ -97,7 +97,7 @@ queries and starts tree-sitter itself.
 | Indent | bracket depth over blocks, parens and literals, matching `tandem fmt` for `} else {`, switch case bodies and arrow blocks; strings, templates, regexes and comments are skipped; two spaces |
 | Comments | `// %s`; `/* */` for blocks |
 | Formatting | `gq`, `:TandemFormat` (with an optional range), and `format_on_save` when you ask for it |
-| Diagnostics | `tdm-lsp` over stdio: `tandem check` errors and `tandem lint` warnings; `:TandemCheck` and `:TandemLint` run them into quickfix |
+| Diagnostics | `tdm-lsp` over stdio: `tandem check` errors and `tandem lint` warnings, refreshed on every open document when a watched `.tdm` file changes; `:TandemCheck` and `:TandemLint` run them into quickfix |
 | Build | `:TandemBuild [args...]` compiles the current saved `.tdm` file with `tandem build`, passing arguments before the file and streaming output into quickfix |
 | Compiler output | `:TandemIr [args...]` and `:TandemAsm [args...]` print the LLVM IR or assembly for the current saved `.tdm` file in a scratch buffer |
 | Code actions | `tdm-lsp` quick fixes: rename an unused binding to `_name`, insert a missing `;` at the end of the previous line |
@@ -134,6 +134,14 @@ deleting the declaration. A missing-semicolon error (`Expected ';' after ...`)
 inserts `;` at the end of the previous non-empty line. Run
 `vim.lsp.buf.code_action()` with the cursor on the diagnostic; Neovim 0.11 and
 newer map `gra` to it.
+
+Diagnostics refresh when a `.tdm` file changes on disk: on `initialize` the
+server asks a client that supports dynamic registration to watch `**/*.tdm`
+(`client/registerCapability` with `workspace/didChangeWatchedFiles`), and when
+the client reports a watched-file change it re-runs `tandem check` and
+`tandem lint` on every open document, so a file that imports the changed file
+does not keep stale diagnostics. A client that cannot register watchers gets
+no registration.
 
 `tdm-lsp` answers hover and go-to-definition from the declarations in the
 document: functions, classes, interfaces, enums, type aliases, `let`/`const`
