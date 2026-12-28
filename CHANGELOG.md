@@ -22,6 +22,18 @@
   `new Type(...)`, or a class name used directly, and the type may be declared
   in the current file or imported from another. The name after the dot filters
   the list, and `completionProvider` now declares `.` as a trigger character.
+- text objects over the tree-sitter tree: `af`/`if` for functions
+  (declarations, methods, function expressions, arrow functions with a block
+  or an expression body, `extern` declarations), `ac`/`ic` for classes,
+  interfaces and enums, and `a/` for a comment with adjacent `//` lines read
+  as one. They work in visual mode and with an operator pending; the `inside`
+  forms drop the braces and the whitespace around them. The patterns are
+  `queries/tandem/textobjects.scm`, matching zed-tandem's set, and
+  `setup({ textobjects = false })` removes the mappings.
+- `:checkhealth tandem` and `scripts/verify.fish` report the textobjects query
+  next to the three synced ones.
+- tests for the ranges of every capture, for the mappings in visual and
+  operator-pending mode, and for the option that removes them.
 - `tdm-lsp` advertises `workspaceSymbolProvider` and answers `workspace/symbol`
   with every top-level declaration in the workspace's `.tdm` files: a name,
   its symbol kind and its location. The query filters the names

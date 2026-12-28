@@ -77,14 +77,22 @@ function M.check()
   end
 
   -- 3. queries
-  for _, name in ipairs({ 'highlights', 'folds', 'injections' }) do
+  for _, name in ipairs({ 'highlights', 'folds', 'injections', 'textobjects' }) do
     local ok, query = pcall(vim.treesitter.query.get, 'tandem', name)
+    -- The first three are copies of tandem-treesitter's; textobjects.scm is
+    -- the plugin's own, so its fix is a reinstall rather than a re-sync.
+    local fix
+    if name == 'textobjects' then
+      fix = 'the query lives in queries/tandem/' .. name .. '.scm; reinstall the plugin to restore it'
+    else
+      fix = 'the queries live in queries/tandem/' .. name .. '.scm; run scripts/sync-queries.fish '
+        .. 'to copy them from the grammar repository'
+    end
     report(
       ok and query ~= nil,
       ok and query and ('query ' .. name .. ' loaded')
         or ('query ' .. name .. ' missing or invalid: ' .. tostring(query)),
-      'the queries live in queries/tandem/' .. name .. '.scm; run scripts/sync-queries.fish '
-        .. 'to copy them from the grammar repository'
+      fix
     )
   end
 

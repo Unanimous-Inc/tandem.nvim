@@ -33,6 +33,8 @@ M.config = {
   lsp_command = nil,
   -- The tandem compiler itself, if it is somewhere unusual.
   compiler = nil,
+  -- Text objects (af/if, ac/ic, a/) over the tree-sitter tree.
+  textobjects = true,
 }
 
 local function plugin_root()
@@ -626,6 +628,12 @@ function M.attach(buf)
 
   register_conform()
   M.start_lsp(buf)
+
+  if M.config.textobjects then
+    require('tandem.textobjects').map(buf)
+  else
+    require('tandem.textobjects').unmap(buf)
+  end
 
   local group_name = 'tandem_format_' .. buf
   if M.config.format_on_save then

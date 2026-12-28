@@ -115,6 +115,7 @@ queries and starts tree-sitter itself.
 | Workspace symbols | `tdm-lsp` lists every top-level declaration in the workspace's `.tdm` files, filtered by the query, for `vim.lsp.buf.workspace_symbol()` |
 | Signature help | `tdm-lsp` shows the signature of the function being called and the active parameter, including imported and `extern` functions |
 | Inlay hints | `tdm-lsp` shows parameter names at call sites, skipping arguments that already use the parameter name |
+| Text objects | `af`/`if` function, `ac`/`ic` class, interface or enum, `a/` comment, in visual and operator-pending mode, from `queries/tandem/textobjects.scm` |
 
 `:checkhealth tandem` prints one line per requirement — filetype, parser,
 queries, formatter, language server, compiler — and every failing line names
@@ -268,6 +269,7 @@ require('tandem').setup({
   formatter = nil,          -- e.g. { 'tdm-fmt' }, or a full path string
   lsp_command = nil,        -- e.g. { 'node', '/path/to/bin/tdm-lsp.mjs' }, or a full path string
   compiler = nil,           -- the tandem binary, if it is somewhere unusual
+  textobjects = true,       -- af/if, ac/ic and a/ over the tree-sitter tree
 })
 ```
 
@@ -291,6 +293,24 @@ named `tandem`, so `formatters_by_ft = { tdm = { 'tandem' } }` works.
 when no range is given; `:1,5TandemFormat` formats lines 1 to 5. A range is
 sent to `tdm-fmt` as those lines, so a snippet that does not parse is left
 unchanged. Vim's own text reflow is never used as a fallback.
+
+## Text objects
+
+`af`/`if` (functions: declarations, methods, function expressions, arrow
+functions with a block or an expression body, and `extern` declarations),
+`ac`/`ic` (classes, interfaces, enums) and `a/` (a comment, with adjacent `//`
+lines read as one) select the innermost node of that kind containing the
+cursor. They work in visual mode (`vaf`) and with an operator pending (`daf`,
+`cif`, `ya/`); the `inside` forms drop the braces and the whitespace around
+them.
+
+The patterns are `queries/tandem/textobjects.scm` — the same set zed-tandem
+ships — and the selection is `lua/tandem/textobjects.lua`, which needs nothing
+beyond Neovim and the parser. `require('tandem').setup({ textobjects = false })`
+removes the mappings from every Tandem buffer; a mapping of your own can call
+`require('tandem.textobjects').select('function.around')`, and
+`require('tandem.textobjects').range('class.inside')` returns the
+`{ start_row, start_col, end_row, end_col }` of the object at the cursor.
 
 ## Statusline
 
