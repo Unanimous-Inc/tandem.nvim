@@ -162,6 +162,7 @@ else
       'workspaceSymbolProvider',
       'signatureHelpProvider',
       'inlayHintProvider',
+      'semanticTokensProvider',
       'codeActionProvider',
       'documentFormattingProvider',
     }) do
