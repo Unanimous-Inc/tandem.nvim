@@ -634,6 +634,50 @@ function callKey(item) {
   return `${item.uri}:${item.name}:${item.selectionRange.start.line}:${item.selectionRange.start.character}`;
 }
 
+// The names in a type's `extends` or `implements` clause, up to the body. A
+// qualified name (`ns.Shape`) is recorded by its last segment.
+function typeClauseNames(analysis, declaration, keyword) {
+  const tokens = analysis.tokens;
+  const index = tokens.indexOf(declaration.token);
+  if (index === -1) return [];
+  const names = [];
+  let inClause = false;
+  for (let cursor = index + 1; cursor < tokens.length; cursor++) {
+    const token = tokens[cursor];
+    if (token.type === 'punct' && token.text === '{') break;
+    if (token.type !== 'identifier') continue;
+    if (token.text === 'extends' || token.text === 'implements') {
+      inClause = token.text === keyword;
+      continue;
+    }
+    if (!inClause) continue;
+    if (!names.includes(token.text)) names.push(token.text);
+  }
+  return names;
+}
+
+// The TypeHierarchyItem for a class, interface or enum: the whole declaration
+// as the range, the name as the selection.
+function typeItem(uri, analysis, declaration) {
+  const tokens = analysis.tokens;
+  const nameIndex = tokens.indexOf(declaration.token);
+  const keyword = nameIndex > 0 ? tokens[nameIndex - 1] : null;
+  const body = typeBodyRange(analysis, declaration);
+  const start = keyword && keyword.type === 'identifier' ? keyword : declaration.token;
+  const end = body ? tokens[body.close] : declaration.token;
+  const kind = declaration.kind === 'interface' ? 11 : declaration.kind === 'enum' ? 10 : 5;
+  return {
+    name: declaration.name,
+    kind,
+    uri,
+    range: {
+      start: { line: start.line, character: start.character },
+      end: { line: end.endLine, character: end.endCharacter },
+    },
+    selectionRange: tokenRange(declaration.token),
+  };
+}
+
 function findDefaultExport(analysis) {
   const { tokens, declarations } = analysis;
   for (let i = 0; i < tokens.length - 1; i++) {
@@ -1201,6 +1245,7 @@ class Server {
               typeDefinitionProvider: true,
               implementationProvider: true,
               callHierarchyProvider: true,
+              typeHierarchyProvider: true,
               referencesProvider: true,
               documentHighlightProvider: true,
               completionProvider: { triggerCharacters: ['.'] },
@@ -1277,6 +1322,10 @@ class Server {
       }
       case 'textDocument/implementation': {
         this.send({ id, result: this.implementations(params) });
+        return;
+      }
+      case 'textDocument/prepareTypeHierarchy': {
+        this.send({ id, result: this.prepareTypeHierarchy(params) });
         return;
       }
       case 'textDocument/prepareCallHierarchy': {
@@ -1838,6 +1887,58 @@ class Server {
       groups.get(key).fromRanges.push(tokenRange(site));
     }
     return groups.size > 0 ? [...groups.values()] : null;
+  }
+
+  // The declaration of a class, interface or enum a name refers to: locally,
+  // or through an import.
+  resolveTypeName(uri, analysis, name, cache) {
+    const local = analysis.declarations.find(
+      (d) =>
+        d.name === name &&
+        (d.kind === 'class' || d.kind === 'interface' || d.kind === 'enum')
+    );
+    if (local) return { ...local, uri };
+    const imported = analysis.imports.get(name);
+    if (!imported || imported.kind === 'namespace') return null;
+    const file = filePath(uri);
+    if (!file) return null;
+    const target = resolveImport(file, imported.source);
+    if (!target) return null;
+    let targetAnalysis = cache ? cache.get(target) : null;
+    if (!targetAnalysis) {
+      let targetText;
+      try {
+        targetText = fs.readFileSync(target, 'utf8');
+      } catch {
+        return null;
+      }
+      targetAnalysis = analyzeDocument(targetText);
+      if (cache) cache.set(target, targetAnalysis);
+    }
+    const declaration = targetAnalysis.declarations.find(
+      (d) =>
+        d.name === (imported.importedName || name) &&
+        (d.kind === 'class' || d.kind === 'interface' || d.kind === 'enum')
+    );
+    if (!declaration) return null;
+    return { ...declaration, uri: pathToFileURL(target).href };
+  }
+
+  prepareTypeHierarchy(params) {
+    const uri = params && params.textDocument ? params.textDocument.uri : null;
+    const position = params && params.position ? params.position : null;
+    if (!uri || !position) return null;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const token = tokenAtPosition(analysis.tokens, position);
+    if (!token || token.type !== 'identifier') return null;
+    const cache = new Map();
+    const found = this.resolveTypeName(uri, analysis, token.text, cache);
+    if (!found) return null;
+    const foundAnalysis = found.uri === uri ? analysis : this.analysisFor(found.uri, cache);
+    if (!foundAnalysis) return null;
+    return [typeItem(found.uri, foundAnalysis, found)];
   }
 
   references(params) {
