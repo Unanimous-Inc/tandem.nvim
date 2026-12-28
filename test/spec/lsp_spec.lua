@@ -3657,6 +3657,31 @@ h.describe('tdm-lsp type hierarchy', function()
       stop(client_id)
     end)
   end)
+
+  h.it('lists the classes that implement an interface', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', SAMPLE_TYPES)
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local prepared = client:request_sync('textDocument/prepareTypeHierarchy', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 10 },
+      }, TIMEOUT, buf)
+      local subs = client:request_sync('typeHierarchy/subtypes', {
+        item = prepared.result[1],
+      }, TIMEOUT, buf)
+      h.ok(subs ~= nil and subs.err == nil, 'subtypes failed: ' .. vim.inspect(subs))
+      h.equal(vim.inspect(names(subs.result)), vim.inspect({ 'Circle', 'Square' }))
+      local rows = {}
+      for _, item in ipairs(subs.result) do
+        rows[item.name] = item.selectionRange.start.line
+      end
+      h.equal(rows.Square, 7)
+      h.equal(rows.Circle, 12)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
