@@ -1248,7 +1248,7 @@ class Server {
               typeHierarchyProvider: true,
               referencesProvider: true,
               documentHighlightProvider: true,
-              completionProvider: { triggerCharacters: ['.'] },
+              completionProvider: { triggerCharacters: ['.', '/'] },
               documentLinkProvider: { resolveProvider: false },
               renameProvider: { prepareProvider: true },
               documentSymbolProvider: true,
@@ -2175,6 +2175,70 @@ class Server {
     return items;
   }
 
+  // Completions inside an import source string: the `.tdm` files and folders
+  // under the directory the string names.
+  importPathCompletions(uri, analysis, position) {
+    const tokens = analysis.tokens;
+    const token = tokens.find((t) => {
+      if (t.type !== 'string' || t.line !== position.line) return false;
+      if (position.character < t.character) return false;
+      return t.endLine === t.line ? position.character <= t.endCharacter : true;
+    });
+    if (!token) return null;
+    const prev = tokens[tokens.indexOf(token) - 1];
+    if (!prev || prev.type !== 'identifier' || prev.text !== 'from') return null;
+    const file = filePath(uri);
+    if (!file) return null;
+    const firstLine = token.text.split('\n')[0];
+    const typedLength = Math.max(position.character - token.character - 1, 0);
+    const typed = firstLine.slice(0, Math.min(typedLength, firstLine.length));
+    if (typed && !typed.startsWith('.')) return { isIncomplete: false, items: [] };
+    const slash = typed.lastIndexOf('/');
+    const dirPart = typed ? typed.slice(0, slash + 1) : './';
+    const prefix = typed ? typed.slice(slash + 1) : '';
+    const directory = path.resolve(path.dirname(file), dirPart);
+    let entries;
+    try {
+      entries = fs.readdirSync(directory, { withFileTypes: true });
+    } catch {
+      return { isIncomplete: false, items: [] };
+    }
+    const range = {
+      start: { line: token.line, character: token.character + 1 },
+      end: {
+        line: token.line,
+        character:
+          token.endLine === token.line
+            ? token.endCharacter - 1
+            : token.character + 1 + firstLine.length,
+      },
+    };
+    const items = [];
+    for (const entry of entries) {
+      if (!entry.name.startsWith(prefix)) continue;
+      if (entry.isDirectory()) {
+        items.push({
+          label: dirPart + entry.name + '/',
+          kind: 19,
+          detail: 'folder',
+          sortText: `0${entry.name}`,
+          textEdit: { range, newText: dirPart + entry.name + '/' },
+        });
+        continue;
+      }
+      if (!entry.name.endsWith('.tdm')) continue;
+      items.push({
+        label: dirPart + entry.name,
+        kind: 17,
+        detail: 'tandem module',
+        sortText: `1${entry.name}`,
+        textEdit: { range, newText: dirPart + entry.name },
+      });
+    }
+    items.sort((a, b) => (a.sortText < b.sortText ? -1 : a.sortText > b.sortText ? 1 : 0));
+    return { isIncomplete: false, items };
+  }
+
   completions(params) {
     const uri = params && params.textDocument ? params.textDocument.uri : null;
     const position = params && params.position ? params.position : null;
@@ -2182,6 +2246,8 @@ class Server {
     const text = this.documentText(uri);
     if (text === null) return null;
     const analysis = analyzeDocument(text);
+    const importItems = this.importPathCompletions(uri, analysis, position);
+    if (importItems) return importItems;
     const cache = new Map();
     const memberLine = text.split('\n')[position.line] || '';
     const memberBefore = memberLine.slice(0, position.character);
