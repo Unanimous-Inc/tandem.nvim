@@ -12,7 +12,7 @@ semicolons and types.
 ![status](https://img.shields.io/badge/status-v0.1.0-blue)
 
 **Docs status:** documents the plugin against Tandem 4.13.0 and
-tandem-treesitter at `38c8571`, checked at `af37fdb`.
+tandem-treesitter at `38c8571`, checked at `ea433eb`.
 
 ## Install
 
@@ -121,6 +121,10 @@ queries and starts tree-sitter itself.
 | Inlay hints | `tdm-lsp` shows parameter names at call sites, skipping arguments that already use the parameter name |
 | Semantic tokens | `tdm-lsp` advertises `semanticTokensProvider` and classifies identifiers as the declaration they name: functions, classes, interfaces, enums, types, parameters, variables (a `const` is `readonly`), members after a `.` as properties and namespace imports |
 | Text objects | `af`/`if` function, `ac`/`ic` class, interface or enum, `a/` comment, in visual and operator-pending mode, from `queries/tandem/textobjects.scm` |
+
+`:help tandem` is the reference for the same features: every `:Tandem`
+command, the `setup()` options, the module functions and the filetypes the
+plugin sets.
 
 `:checkhealth tandem` prints one line per requirement — filetype, parser,
 queries, formatter, language server, compiler — and every failing line names
