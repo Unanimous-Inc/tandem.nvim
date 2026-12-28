@@ -2659,6 +2659,28 @@ h.describe('tdm-lsp', function()
     end)
   end)
 
+  h.it('skips Tandem files under node_modules in the workspace symbol walk', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/node_modules/pkg/index.tdm', {
+        'export fn hidden(): void { return; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void { return; }',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('workspace/symbol', { query = '' }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'workspace/symbol request failed: ' .. vim.inspect(response))
+      local names = {}
+      for _, symbol in ipairs(response.result or {}) do
+        names[#names + 1] = symbol.name
+      end
+      h.equal(#names, 1, 'expected only the workspace file, got ' .. vim.inspect(names))
+      h.equal(names[1], 'main')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
