@@ -105,6 +105,7 @@ queries and starts tree-sitter itself.
 | Hover | `tdm-lsp` shows the declaration of the name under the cursor: a function signature, a class/interface/enum/type header, a `let`/`const` line, a parameter's `name: type`, or the declaration an import names in the imported file |
 | Definition | `tdm-lsp` jumps to the declaration of the name under the cursor, in the same file or in the file an import names |
 | Type definition | `tdm-lsp` jumps to the declaration of the type a symbol names: its annotation, the type it is built with `new`, or the class/interface/enum/type itself, in the same file or the file an import names |
+| Implementation | `tdm-lsp` lists the classes that implement the interface under the cursor, or each implementing class's member of the same name for an interface member |
 | References | `tdm-lsp` lists every use of the name under the cursor in the current file and, for an import, the imported file; `includeDeclaration` controls whether the declaration is included |
 | Document highlights | `tdm-lsp` highlights the declaration and every use of the name under the cursor in the current file, marking the declaration as a write and uses as reads |
 | Completion | `tdm-lsp` completes declarations in scope, imported bindings and Tandem keywords, filtered by the prefix before the cursor; after a `.` it completes the fields, methods and enum members of the receiver's type |
@@ -150,6 +151,13 @@ the type it is built with (`new Vec(…)`), and a class, interface, enum or type
 alias names itself. The type may be declared in the current file or in the
 file an import names, and a name with no type returns nothing. Run
 `vim.lsp.buf.type_definition()`.
+
+`tdm-lsp` also answers `textDocument/implementation`: with the cursor on an
+interface's name it lists the classes that declare `implements` with that
+interface, and with the cursor on an interface member it lists each
+implementing class's member of the same name. Only the current file is
+searched; a name that is not inside an interface, or an interface nobody
+implements, returns nothing. Run `vim.lsp.buf.implementation()`.
 
 `tdm-lsp` also answers `textDocument/references` and
 `textDocument/documentSymbol`. References list every use of the name under the

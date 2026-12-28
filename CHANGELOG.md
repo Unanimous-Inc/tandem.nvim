@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `tdm-lsp` advertises `implementationProvider` and answers
+  `textDocument/implementation`: on an interface's name it lists the classes
+  that declare `implements` with that interface, and on an interface member it
+  lists each implementing class's member of the same name. Only the current
+  file is searched; a name outside an interface, or an interface nobody
+  implements, returns nothing. `scripts/probe.lua` reports
+  `implementationProvider`.
 - `tdm-lsp` advertises `typeDefinitionProvider` and answers
   `textDocument/typeDefinition` with the declaration of the type a symbol
   names: the annotation on a `let`/`const` or parameter, the type a binding is

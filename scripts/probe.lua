@@ -150,6 +150,7 @@ else
       'hoverProvider',
       'definitionProvider',
       'typeDefinitionProvider',
+      'implementationProvider',
       'referencesProvider',
       'documentHighlightProvider',
       'completionProvider',

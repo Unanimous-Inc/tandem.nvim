@@ -819,6 +819,100 @@ function declaredTypeName(declaration) {
   return constructed ? constructed[1] : null;
 }
 
+// The brace range of a class, interface or enum body, in token indexes.
+function typeBodyRange(analysis, declaration) {
+  const tokens = analysis.tokens;
+  const index = tokens.indexOf(declaration.token);
+  if (index === -1) return null;
+  let open = index;
+  while (
+    open < tokens.length &&
+    !(tokens[open].type === 'punct' && tokens[open].text === '{')
+  ) {
+    open++;
+  }
+  if (open >= tokens.length) return null;
+  let depth = 0;
+  for (let k = open; k < tokens.length; k++) {
+    const token = tokens[k];
+    if (token.type === 'punct') {
+      if (token.text === '{' || token.text === '(' || token.text === '[') depth++;
+      else if (token.text === '}' || token.text === ')' || token.text === ']') {
+        depth--;
+        if (depth === 0) return { open, close: k };
+      }
+    }
+  }
+  return null;
+}
+
+// The class, interface or enum whose body holds the token at this index.
+function enclosingTypeDeclaration(analysis, index) {
+  for (const declaration of analysis.declarations) {
+    if (
+      declaration.kind !== 'class' &&
+      declaration.kind !== 'interface' &&
+      declaration.kind !== 'enum'
+    ) {
+      continue;
+    }
+    const body = typeBodyRange(analysis, declaration);
+    if (!body) continue;
+    const name = analysis.tokens.indexOf(declaration.token);
+    if (index === name || (index > body.open && index < body.close)) {
+      return { declaration, body };
+    }
+  }
+  return null;
+}
+
+// Whether a class declares `implements` with this interface name before its
+// body. A qualified name (`ns.Shape`) matches on its last segment.
+function implementsInterface(analysis, declaration, name) {
+  const tokens = analysis.tokens;
+  const index = tokens.indexOf(declaration.token);
+  if (index === -1) return false;
+  let cursor = index + 1;
+  let sawImplements = false;
+  while (
+    cursor < tokens.length &&
+    !(tokens[cursor].type === 'punct' && tokens[cursor].text === '{')
+  ) {
+    const token = tokens[cursor];
+    if (token.type === 'identifier') {
+      if (token.text === 'implements') sawImplements = true;
+      else if (sawImplements && token.text === name) return true;
+    }
+    cursor++;
+  }
+  return false;
+}
+
+// The token of a member declared directly in a type's body.
+function memberToken(analysis, declaration, name) {
+  const body = typeBodyRange(analysis, declaration);
+  if (!body) return null;
+  const tokens = analysis.tokens;
+  let depth = 0;
+  for (let k = body.open; k <= body.close; k++) {
+    const token = tokens[k];
+    if (token.type === 'punct') {
+      if (token.text === '{' || token.text === '(' || token.text === '[') depth++;
+      else if (token.text === '}' || token.text === ')' || token.text === ']') {
+        depth--;
+        continue;
+      }
+    }
+    if (depth !== 1 || token.type !== 'identifier' || token.text !== name) continue;
+    const next = tokens[k + 1];
+    if (!next || next.type !== 'punct') continue;
+    if (next.text === '(' || next.text === '<' || next.text === ':') return token;
+    if (next.text === '?' && tokens[k + 2] && tokens[k + 2].text === ':') return token;
+    if (next.text === '=') return token;
+  }
+  return null;
+}
+
 // The fields, methods and enum members declared in a type's body.
 function typeMembers(analysis, name) {
   const declaration = analysis.declarations.find(
@@ -1041,6 +1135,7 @@ class Server {
               hoverProvider: true,
               definitionProvider: true,
               typeDefinitionProvider: true,
+              implementationProvider: true,
               referencesProvider: true,
               documentHighlightProvider: true,
               completionProvider: { triggerCharacters: ['.'] },
@@ -1108,6 +1203,10 @@ class Server {
       }
       case 'textDocument/typeDefinition': {
         this.send({ id, result: this.typeDefinition(params) });
+        return;
+      }
+      case 'textDocument/implementation': {
+        this.send({ id, result: this.implementations(params) });
         return;
       }
       case 'textDocument/references': {
@@ -1348,6 +1447,44 @@ class Server {
         end: { line: found.token.endLine, character: found.token.endCharacter },
       },
     };
+  }
+
+  // `textDocument/implementation`: the classes that implement the interface
+  // under the cursor, or each implementing class's member of the same name
+  // when the cursor is on an interface member.
+  implementations(params) {
+    const uri = params && params.textDocument ? params.textDocument.uri : null;
+    const position = params && params.position ? params.position : null;
+    if (!uri || !position) return null;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const tokens = analysis.tokens;
+    const token = tokenAtPosition(tokens, position);
+    if (!token || token.type !== 'identifier') return null;
+    const index = tokens.indexOf(token);
+    const enclosing = enclosingTypeDeclaration(analysis, index);
+    if (!enclosing || enclosing.declaration.kind !== 'interface') return null;
+    const interfaceName = enclosing.declaration.name;
+    const methodName =
+      enclosing.declaration.token === token ? null : token.text;
+    const locations = [];
+    for (const declaration of analysis.declarations) {
+      if (declaration.kind !== 'class') continue;
+      if (!implementsInterface(analysis, declaration, interfaceName)) continue;
+      const target = methodName
+        ? memberToken(analysis, declaration, methodName)
+        : declaration.token;
+      if (!target) continue;
+      locations.push({
+        uri,
+        range: {
+          start: { line: target.line, character: target.character },
+          end: { line: target.endLine, character: target.endCharacter },
+        },
+      });
+    }
+    return locations.length > 0 ? locations : null;
   }
 
   // The declaration of the type a symbol names.

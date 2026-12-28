@@ -2990,6 +2990,126 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+  h.it('advertises implementations', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', { 'fn main(): void {}' })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local advertised = helpers.wait_for(function()
+        return client.server_capabilities.implementationProvider ~= nil
+      end, TIMEOUT)
+      h.ok(advertised, 'tdm-lsp did not advertise implementationProvider')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('lists the classes that implement the interface under the cursor', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'interface Shape {',
+        '  area(): number;',
+        '}',
+        'class Square implements Shape {',
+        '  side: number;',
+        '  area(): number { return 0; }',
+        '}',
+        'class Circle implements Shape {',
+        '  radius: number;',
+        '  area(): number { return 0; }',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/implementation', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 12 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'implementation request failed: ' .. vim.inspect(response))
+      local locations = response.result
+      h.ok(locations ~= nil, 'expected the implementing classes')
+      h.equal(#locations, 2, 'expected two implementing classes, got ' .. vim.inspect(locations))
+      local lines = {}
+      for _, location in ipairs(locations) do
+        lines[#lines + 1] = location.range.start.line
+      end
+      h.equal(lines[1], 3)
+      h.equal(lines[2], 7)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('lists each implementing class member for an interface member', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'interface Shape {',
+        '  area(): number;',
+        '}',
+        'class Square implements Shape {',
+        '  side: number;',
+        '  area(): number { return 0; }',
+        '}',
+        'class Circle implements Shape {',
+        '  radius: number;',
+        '  area(): number { return 0; }',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/implementation', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 1, character = 3 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'implementation request failed: ' .. vim.inspect(response))
+      local locations = response.result
+      h.ok(locations ~= nil, 'expected the implementing members')
+      h.equal(#locations, 2, 'expected two implementing members, got ' .. vim.inspect(locations))
+      h.equal(locations[1].range.start.line, 5)
+      h.equal(locations[2].range.start.line, 9)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns nil for implementations of an interface nobody implements', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'interface Shape {',
+        '  area(): number;',
+        '}',
+        'fn main(): void {}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/implementation', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 12 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'implementation request failed: ' .. vim.inspect(response))
+      h.equal(response.result, nil)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns nil for implementations outside an interface', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void {}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/implementation', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 4 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'implementation request failed: ' .. vim.inspect(response))
+      h.equal(response.result, nil)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
