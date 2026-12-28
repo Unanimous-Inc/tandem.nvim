@@ -3110,6 +3110,48 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+  h.it('refreshes an open document when a watched file changes', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = helpers.executable(
+        dir .. '/fake-tandem',
+        table.concat({
+          '#!/bin/sh',
+          'cmd="$1"',
+          'file="$2"',
+          'case "$cmd" in',
+          '  check)',
+          '    if grep -q BROKEN "$file"; then',
+          '      printf "%s:1:1: Type error: broken\\n" "$file" >&2',
+          '      exit 1',
+          '    fi',
+          '    exit 0',
+          '    ;;',
+          '  lint) exit 0 ;;',
+          '  fmt) exit 0 ;;',
+          'esac',
+          'exit 0',
+        }, '\n') .. '\n'
+      )
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void {',
+        '  return;',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      h.equal(#vim.diagnostic.get(buf), 0, 'expected no diagnostics before the change')
+      helpers.write(dir .. '/app.tdm', {
+        'BROKEN',
+      })
+      vim.lsp.buf_notify(buf, 'workspace/didChangeWatchedFiles', {
+        changes = { { uri = vim.uri_from_bufnr(buf), type = 2 } },
+      })
+      local arrived = helpers.wait_for(function()
+        return #vim.diagnostic.get(buf) > 0
+      end, TIMEOUT)
+      h.ok(arrived, 'no diagnostics arrived after a watched file change')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
