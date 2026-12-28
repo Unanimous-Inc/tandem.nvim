@@ -173,6 +173,28 @@ h.describe('tandem pkg', function()
       end)
     end)
   end)
+
+  h.it(':TandemPkg opens quickfix on package errors', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler = fake_compiler(
+          dir,
+          '#!/bin/sh\nprintf "%s/package.tdm:2: entry \'src/main.tdm\' does not exist\\n" "' .. dir .. '" >&2\nexit 1\n'
+        )
+        tandem.config.compiler = compiler
+        helpers.write(dir .. '/package.tdm', { 'name = "geometry"', 'entry = "src/missing.tdm"', 'deps = []' })
+        local path = helpers.write(dir .. '/src/app.tdm', { 'fn main(): void {}' })
+        helpers.open(path)
+        vim.fn.setqflist({}, 'r')
+        vim.cmd('TandemPkg')
+        h.equal(vim.fn.getqflist({ title = 1 }).title, 'TandemPkg')
+        h.equal(#vim.fn.getqflist(), 1)
+        h.ok(vim.fn.getqflist({ winid = 1 }).winid ~= 0, 'expected the quickfix window to open')
+        close_quickfix()
+      end)
+    end)
+  end)
 end)
 
 h.run()
