@@ -238,6 +238,27 @@ h.describe('tandem repl', function()
       end)
     end)
   end)
+
+  h.it('notifies when :TandemReplSend has no repl', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        tandem.config.compiler = fake_repl(dir)
+        helpers.open(package_dir(dir))
+        local messages = {}
+        local original = vim.notify
+        vim.notify = function(msg, level)
+          messages[#messages + 1] = { msg = msg, level = level }
+        end
+        local ok, raised = pcall(vim.cmd, 'TandemReplSend')
+        vim.notify = original
+        h.ok(ok, 'TandemReplSend raised: ' .. tostring(raised))
+        h.equal(#messages, 1, 'expected one error notification, got ' .. vim.inspect(messages))
+        h.contains(messages[1].msg, 'no REPL is running')
+        h.equal(messages[1].level, vim.log.levels.ERROR)
+      end)
+    end)
+  end)
 end)
 
 h.run()
