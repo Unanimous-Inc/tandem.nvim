@@ -2664,6 +2664,35 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('skips node_modules and .git when scanning workspace symbols', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/node_modules/pkg/index.tdm', {
+        'export fn vendored(): void {}',
+      })
+      helpers.write(dir .. '/.git/objects/thing.tdm', {
+        'export fn hidden(): void {}',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void {}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('workspace/symbol', {
+        query = '',
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'workspace/symbol request failed: ' .. vim.inspect(response))
+      local names = {}
+      for _, symbol in ipairs(response.result) do
+        names[symbol.name] = true
+      end
+      h.ok(names.main, 'expected main in workspace symbols')
+      h.equal(names.vendored, nil, 'expected node_modules to be skipped')
+      h.equal(names.hidden, nil, 'expected .git to be skipped')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
