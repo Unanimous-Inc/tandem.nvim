@@ -2890,6 +2890,31 @@ h.describe('tdm-lsp', function()
     end)
   end)
 
+  h.it('jumps to the type a parameter is annotated with', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'interface Shape {',
+        '  area(): number;',
+        '}',
+        'fn show(s: Shape): void {',
+        '  println(s);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/typeDefinition', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 3, character = 8 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'typeDefinition request failed: ' .. vim.inspect(response))
+      local location = response.result
+      h.ok(location ~= nil, 'expected a type definition location')
+      h.equal(location.range.start.line, 0)
+      stop(client_id)
+    end)
+  end)
+
 end)
 
 h.run()
