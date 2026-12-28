@@ -1040,6 +1040,7 @@ class Server {
               codeActionProvider: { codeActionKinds: ['quickfix'] },
               hoverProvider: true,
               definitionProvider: true,
+              typeDefinitionProvider: true,
               referencesProvider: true,
               documentHighlightProvider: true,
               completionProvider: { triggerCharacters: ['.'] },
