@@ -1283,6 +1283,10 @@ class Server {
         this.send({ id, result: this.prepareCallHierarchy(params) });
         return;
       }
+      case 'callHierarchy/incomingCalls': {
+        this.send({ id, result: this.incomingCalls(params) });
+        return;
+      }
       case 'textDocument/references': {
         this.send({ id, result: this.references(params) });
         return;
@@ -1666,6 +1670,63 @@ class Server {
     const foundAnalysis = found.uri === uri ? analysis : this.analysisFor(found.uri, cache);
     if (!foundAnalysis) return null;
     return [callItem(found.uri, foundAnalysis, found)];
+  }
+
+  incomingCalls(params) {
+    const item = params && params.item;
+    if (!item || typeof item.uri !== 'string' || !item.selectionRange) return null;
+    const uri = item.uri;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const token = tokenAtPosition(analysis.tokens, item.selectionRange.start);
+    if (!token) return null;
+    const cache = new Map();
+    const found = this.resolveSymbol(uri, analysis, token, cache);
+    if (!found || (found.kind !== 'function' && found.kind !== 'extern')) return null;
+
+    const groups = new Map();
+    const scan = (scanUri, scanAnalysis) => {
+      for (let index = 0; index < scanAnalysis.tokens.length; index++) {
+        if (!isCallSite(scanAnalysis.tokens, index)) continue;
+        const site = scanAnalysis.tokens[index];
+        if (site.text !== found.name) continue;
+        const resolved = this.resolveSymbol(scanUri, scanAnalysis, site, cache);
+        if (!sameSymbol(resolved, found)) continue;
+        let from = null;
+        const enclosing = enclosingFunctions(scanAnalysis.functions, index)[0];
+        if (enclosing) {
+          const nameToken = scanAnalysis.tokens[enclosing.nameIndex];
+          from = callItem(scanUri, scanAnalysis, { name: nameToken.text, kind: 'function', token: nameToken });
+        } else {
+          const type = enclosingTypeDeclaration(scanAnalysis, index);
+          if (type) from = callItem(scanUri, scanAnalysis, type.declaration);
+        }
+        if (!from) continue;
+        const key = callKey(from);
+        if (!groups.has(key)) groups.set(key, { from, fromRanges: [] });
+        groups.get(key).fromRanges.push(tokenRange(site));
+      }
+    };
+    scan(uri, analysis);
+    for (const root of this.roots) {
+      const directory = filePath(root);
+      if (!directory) continue;
+      const files = [];
+      collectTandemFiles(directory, files);
+      for (const file of files) {
+        const fileUri = pathToFileURL(file).href;
+        if (fileUri === uri) continue;
+        let otherText;
+        try {
+          otherText = fs.readFileSync(file, 'utf8');
+        } catch {
+          continue;
+        }
+        scan(fileUri, analyzeDocument(otherText));
+      }
+    }
+    return groups.size > 0 ? [...groups.values()] : null;
   }
 
   references(params) {
