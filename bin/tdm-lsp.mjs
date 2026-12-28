@@ -1248,7 +1248,7 @@ class Server {
               typeHierarchyProvider: true,
               referencesProvider: true,
               documentHighlightProvider: true,
-              completionProvider: { triggerCharacters: ['.'] },
+              completionProvider: { triggerCharacters: ['.', '/'] },
               documentLinkProvider: { resolveProvider: false },
               renameProvider: { prepareProvider: true },
               documentSymbolProvider: true,
