@@ -169,6 +169,46 @@ local function stop(client_id)
   vim.env.TANDEM_BIN = nil
 end
 
+local SEMANTIC_TOKEN_TYPES = {
+  'namespace',
+  'class',
+  'enum',
+  'interface',
+  'type',
+  'function',
+  'property',
+  'parameter',
+  'variable',
+}
+
+local function decode_semantic_tokens(data)
+  local tokens = {}
+  local line, character = 0, 0
+  for i = 1, #data, 5 do
+    local delta_line = data[i]
+    local delta_start = data[i + 1]
+    line = line + delta_line
+    character = delta_line == 0 and character + delta_start or delta_start
+    table.insert(tokens, {
+      line = line,
+      character = character,
+      length = data[i + 2],
+      type = SEMANTIC_TOKEN_TYPES[data[i + 3] + 1],
+      modifiers = data[i + 4],
+    })
+  end
+  return tokens
+end
+
+local function semantic_token(tokens, line, character)
+  for _, token in ipairs(tokens) do
+    if token.line == line and token.character == character then
+      return token
+    end
+  end
+  return nil
+end
+
 h.describe('tdm-lsp', function()
   h.it('publishes check errors and lint warnings without duplicating the error', function()
     helpers.with_tempdir(function(dir)
