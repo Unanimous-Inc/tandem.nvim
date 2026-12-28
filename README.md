@@ -12,7 +12,7 @@ semicolons and types.
 ![status](https://img.shields.io/badge/status-v0.1.0-blue)
 
 **Docs status:** documents the plugin against Tandem 4.13.0 and
-tandem-treesitter at `38c8571`, checked at `13f4795`.
+tandem-treesitter at `38c8571`, checked at `af37fdb`.
 
 ## Install
 
@@ -101,6 +101,7 @@ queries and starts tree-sitter itself.
 | Build | `:TandemBuild [args...]` compiles the current saved `.tdm` file with `tandem build`, passing arguments before the file and streaming output into quickfix |
 | Compiler output | `:TandemIr [args...]` and `:TandemAsm [args...]` print the LLVM IR or assembly for the current saved `.tdm` file in a scratch buffer |
 | Packages | `:TandemPkg [args...]` resolves the current file's `package.tdm` with `tandem pkg` and shows the load order in a scratch buffer, or the package errors in quickfix |
+| REPL | `:TandemRepl` opens `tandem repl` in a terminal split; `:TandemReplSend` sends the current line or a range to the session and `:TandemReplStop` ends it |
 | Code actions | `tdm-lsp` quick fixes: rename an unused binding to `_name`, insert a missing `;` at the end of the previous line |
 | LSP commands | `:TandemLspStart`, `:TandemLspStop` and `:TandemLspRestart` for the current Tandem buffer |
 | Hover | `tdm-lsp` shows the declaration of the name under the cursor: a function signature, a class/interface/enum/type header, a `let`/`const` line, a parameter's `name: type`, the declaration an import names in the imported file, or the member a `.` accesses |
@@ -404,6 +405,19 @@ own directory). On success the load order is shown in a scratch buffer
 `file:line: message` errors land in the quickfix list under `TandemPkg`, and
 the quickfix window opens. A missing/non-executable compiler is reported before
 the compiler runs.
+
+`:TandemRepl` opens a terminal split running `tandem repl` in the current
+file's package directory, so relative imports resolve the way they do for the
+compiler. The session is the compiler's own: each line is compiled with
+everything before it, so declarations persist and an expression's value is
+printed. `:TandemReplSend` sends the current line, a range
+(`:1,3TandemReplSend`) or a visual selection to the running session without
+leaving the buffer, and `:TandemReplStop` ends it. A running session is
+remembered until its process exits, so `:TandemRepl` focuses the terminal
+instead of starting a second one. A missing/non-executable compiler is
+reported before the terminal opens. `require('tandem').repl_start()`,
+`repl_send(lines)`, `repl_stop()`, `repl_command()` and `repl_buf()` are the
+same functions.
 
 `:TandemIr [args...]` and `:TandemAsm [args...]` run `tandem ir [args] <file>`
 and `tandem asm [args] <file>` on the current saved buffer and show the output

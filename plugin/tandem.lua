@@ -66,6 +66,28 @@ vim.api.nvim_create_user_command('TandemPkg', function(opts)
   end
 end, { nargs = '*', desc = 'Show the package load order for the current Tandem file' })
 
+vim.api.nvim_create_user_command('TandemRepl', function()
+  local buf, err = tandem.repl_start(0)
+  if not buf then
+    vim.notify(err, vim.log.levels.ERROR)
+  end
+end, { desc = 'Open a Tandem REPL in a terminal split' })
+
+vim.api.nvim_create_user_command('TandemReplSend', function(opts)
+  local lines = vim.api.nvim_buf_get_lines(0, opts.line1 - 1, opts.line2, false)
+  local ok, err = tandem.repl_send(lines)
+  if not ok then
+    vim.notify(err, vim.log.levels.ERROR)
+  end
+end, { range = true, desc = 'Send the current line or range to the Tandem REPL' })
+
+vim.api.nvim_create_user_command('TandemReplStop', function()
+  local ok, err = tandem.repl_stop()
+  if not ok then
+    vim.notify(err, vim.log.levels.ERROR)
+  end
+end, { desc = 'Stop the Tandem REPL' })
+
 local function create_lsp_command(name, fn, desc)
   vim.api.nvim_create_user_command(name, function()
     local id, err = fn(0)
