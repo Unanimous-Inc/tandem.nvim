@@ -2616,6 +2616,34 @@ h.describe('tdm-lsp', function()
     end)
   end)
 
+  h.it('filters workspace symbols by the query', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void { return; }',
+        'class Vec { x: number; }',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('workspace/symbol', { query = 'ar' }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'workspace/symbol request failed: ' .. vim.inspect(response))
+      local names = {}
+      for _, symbol in ipairs(response.result or {}) do
+        names[#names + 1] = symbol.name
+      end
+      h.equal(#names, 1, 'expected only the matching symbol, got ' .. vim.inspect(names))
+      h.equal(names[1], 'area')
+      local case_insensitive = client:request_sync('workspace/symbol', { query = 'VEC' }, TIMEOUT, buf)
+      h.ok(case_insensitive ~= nil and case_insensitive.err == nil, 'workspace/symbol request failed: ' .. vim.inspect(case_insensitive))
+      h.equal(#(case_insensitive.result or {}), 1, 'expected the query to ignore case, got ' .. vim.inspect(case_insensitive.result))
+      h.equal(case_insensitive.result[1].name, 'Vec')
+      stop(client_id)
+    end)
+  end)
+
 end)
 
 h.run()
