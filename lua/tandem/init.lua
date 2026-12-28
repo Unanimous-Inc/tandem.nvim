@@ -543,6 +543,99 @@ function M.pkg(buf, args)
   return show_scratch('pkg', 'tandem-pkg://' .. dir, output)
 end
 
+-- The REPL is a terminal running `tandem repl`, so the line-at-a-time session
+-- the compiler already speaks runs in a Neovim buffer: what is typed at the
+-- prompt is compiled with everything before it, and :TandemReplSend sends the
+-- current line or a range from a Tandem buffer.
+local repl_session = { job = nil, buf = nil }
+
+local function live_repl()
+  local buf = repl_session.buf
+  if not (buf and vim.api.nvim_buf_is_valid(buf) and repl_session.job) then
+    return nil
+  end
+  return buf
+end
+
+function M.repl_command(buf)
+  buf = (buf == nil or buf == 0) and vim.api.nvim_get_current_buf() or buf
+  local compiler, compiler_err = compiler_or_error()
+  if not compiler then
+    return nil, compiler_err
+  end
+  local cwd = M.package_root(buf) or vim.fn.getcwd()
+  return { compiler, 'repl' }, cwd
+end
+
+function M.repl_buf()
+  return live_repl()
+end
+
+function M.repl_start(buf)
+  local running = live_repl()
+  if running then
+    local win = vim.fn.bufwinid(running)
+    if win ~= -1 then
+      vim.api.nvim_set_current_win(win)
+    end
+    return running
+  end
+  local command, cwd = M.repl_command(buf)
+  if not command then
+    return nil, cwd
+  end
+  vim.cmd('botright new')
+  local repl_buf = vim.api.nvim_get_current_buf()
+  vim.bo[repl_buf].swapfile = false
+  vim.bo[repl_buf].bufhidden = 'wipe'
+  local job = vim.fn.termopen(command, {
+    cwd = cwd,
+    on_exit = function()
+      if repl_session.buf == repl_buf then
+        repl_session.buf = nil
+        repl_session.job = nil
+      end
+    end,
+  })
+  if job <= 0 then
+    pcall(vim.api.nvim_buf_delete, repl_buf, { force = true })
+    return nil, 'tandem: could not start ' .. command[1] .. ' repl'
+  end
+  vim.api.nvim_buf_set_name(repl_buf, 'tandem-repl://' .. cwd)
+  vim.bo[repl_buf].filetype = 'tandem-repl'
+  repl_session.buf = repl_buf
+  repl_session.job = job
+  vim.cmd('startinsert')
+  return repl_buf
+end
+
+function M.repl_send(lines)
+  local repl_buf = live_repl()
+  if not repl_buf then
+    return false, 'tandem: no REPL is running; :TandemRepl starts one'
+  end
+  local text = table.concat(lines or {}, '\n') .. '\n'
+  if vim.fn.chansend(vim.b[repl_buf].terminal_job_id, text) == 0 then
+    return false, 'tandem: the REPL is not accepting input'
+  end
+  return true
+end
+
+function M.repl_stop()
+  local repl_buf = live_repl()
+  if not repl_buf then
+    return false, 'tandem: no REPL is running'
+  end
+  local job = repl_session.job
+  repl_session.buf = nil
+  repl_session.job = nil
+  pcall(vim.fn.jobstop, job)
+  if vim.api.nvim_buf_is_valid(repl_buf) then
+    pcall(vim.api.nvim_buf_delete, repl_buf, { force = true })
+  end
+  return true
+end
+
 local function diagnostic_command(kind, buf, args)
   local file, err = saved_buffer_file(buf)
   if not file then

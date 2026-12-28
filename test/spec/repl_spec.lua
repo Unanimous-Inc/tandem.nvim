@@ -294,7 +294,6 @@ h.describe('tandem repl', function()
       end)
     end)
   end)
-
 end)
 
 h.run()
