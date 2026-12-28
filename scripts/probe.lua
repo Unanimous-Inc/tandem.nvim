@@ -149,6 +149,7 @@ else
     for _, key in ipairs({
       'hoverProvider',
       'definitionProvider',
+      'typeDefinitionProvider',
       'referencesProvider',
       'documentHighlightProvider',
       'completionProvider',
