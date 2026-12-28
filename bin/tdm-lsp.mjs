@@ -707,6 +707,39 @@ function findDefaultExport(analysis) {
   return null;
 }
 
+// The declarations an `export` makes importable by name.
+function exportedDeclarations(analysis) {
+  const { tokens, declarations } = analysis;
+  const exported = [];
+  const seen = new Set();
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token.type !== 'identifier' || token.text !== 'export') continue;
+    let j = i + 1;
+    if (tokens[j] && tokens[j].type === 'identifier' && tokens[j].text === 'default') continue;
+    if (tokens[j] && tokens[j].type === 'identifier' && tokens[j].text === 'async') j++;
+    const keyword = tokens[j];
+    if (
+      !keyword ||
+      keyword.type !== 'identifier' ||
+      !['fn', 'class', 'interface', 'enum', 'type', 'let', 'const', 'extern'].includes(
+        keyword.text
+      )
+    ) {
+      continue;
+    }
+    const nameToken = tokens[j + 1];
+    if (!nameToken || nameToken.type !== 'identifier') continue;
+    const found = declarations.find(
+      (d) => d.kind !== 'parameter' && d.token === nameToken
+    );
+    if (!found || seen.has(found.name)) continue;
+    seen.add(found.name);
+    exported.push(found);
+  }
+  return exported;
+}
+
 function resolveImport(fromFile, source) {
   if (typeof source !== 'string' || !source.startsWith('.')) return null;
   const base = path.resolve(path.dirname(fromFile), source);
