@@ -118,6 +118,7 @@ queries and starts tree-sitter itself.
 | Workspace symbols | `tdm-lsp` lists every top-level declaration in the workspace's `.tdm` files, filtered by the query, for `vim.lsp.buf.workspace_symbol()` |
 | Signature help | `tdm-lsp` shows the signature of the function being called and the active parameter, including imported and `extern` functions |
 | Inlay hints | `tdm-lsp` shows parameter names at call sites, skipping arguments that already use the parameter name |
+| Semantic tokens | `tdm-lsp` advertises `semanticTokensProvider` and classifies identifiers as the declaration they name: functions, classes, interfaces, enums, types, parameters, variables (a `const` is `readonly`), members after a `.` as properties and namespace imports |
 | Text objects | `af`/`if` function, `ac`/`ic` class, interface or enum, `a/` comment, in visual and operator-pending mode, from `queries/tandem/textobjects.scm` |
 
 `:checkhealth tandem` prints one line per requirement — filetype, parser,
@@ -272,6 +273,16 @@ argument that is already an identifier with the parameter's name. Hints work
 for local, imported and `extern` functions, follow nested calls, and are
 filtered to the requested range. Enable them with
 `vim.lsp.inlay_hint.enable()` on Neovim 0.10 or newer.
+
+`tdm-lsp` advertises `semanticTokensProvider` and answers
+`textDocument/semanticTokens/full`: the identifiers of the document, each
+classified as the declaration it names — a function, a class, an interface, an
+enum, a type, a parameter or a variable — with `declaration` on the name at the
+declaration and `readonly` on a `const`. A member after a `.` is a property, a
+namespace import is a namespace, and a name the server cannot resolve is left
+out. The legend lists the token types `namespace`, `class`, `enum`,
+`interface`, `type`, `function`, `property`, `parameter` and `variable`, and
+the modifiers `declaration` and `readonly`.
 
 `tdm-lsp` also answers `workspace/symbol`: it lists every top-level
 declaration in every `.tdm` file under the workspace root — functions,
