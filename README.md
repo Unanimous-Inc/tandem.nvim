@@ -106,6 +106,7 @@ queries and starts tree-sitter itself.
 | Definition | `tdm-lsp` jumps to the declaration of the name under the cursor, in the same file or in the file an import names |
 | Type definition | `tdm-lsp` jumps to the declaration of the type a symbol names: its annotation, the type it is built with `new`, or the class/interface/enum/type itself, in the same file or the file an import names |
 | Implementation | `tdm-lsp` lists the classes that implement the interface under the cursor, or each implementing class's member of the same name for an interface member |
+| Call hierarchy | `tdm-lsp` lists the callers of the function under the cursor and the calls it makes, across the workspace's `.tdm` files |
 | References | `tdm-lsp` lists every use of the name under the cursor in the current file and, for an import, the imported file; `includeDeclaration` controls whether the declaration is included |
 | Document highlights | `tdm-lsp` highlights the declaration and every use of the name under the cursor in the current file, marking the declaration as a write and uses as reads |
 | Completion | `tdm-lsp` completes declarations in scope, imported bindings and Tandem keywords, filtered by the prefix before the cursor; after a `.` it completes the fields, methods and enum members of the receiver's type |
@@ -167,6 +168,17 @@ interface, and with the cursor on an interface member it lists each
 implementing class's member of the same name. Only the current file is
 searched; a name that is not inside an interface, or an interface nobody
 implements, returns nothing. Run `vim.lsp.buf.implementation()`.
+
+`tdm-lsp` also answers `textDocument/prepareCallHierarchy`,
+`callHierarchy/incomingCalls` and `callHierarchy/outgoingCalls`. With the
+cursor on a function or `extern` declaration, the callers are every call site
+the server can resolve to it — in the current file and in the other `.tdm`
+files of the workspace — and the calls are the ones its body makes, an
+imported callee pointing at its own file. A caller is the enclosing function;
+a call inside a class member names the class, because a method has no
+declaration of its own. A binding or a type has no call hierarchy. Run
+`vim.lsp.buf.incoming_calls()` and `vim.lsp.buf.outgoing_calls()` (Neovim
+0.10 and newer).
 
 `tdm-lsp` also answers `textDocument/references` and
 `textDocument/documentSymbol`. References list every use of the name under the
