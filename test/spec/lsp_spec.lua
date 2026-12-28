@@ -4415,7 +4415,6 @@ h.describe('tdm-lsp rename file operations', function()
       stop(client_id)
     end)
   end)
-
 end)
 
 h.run()
