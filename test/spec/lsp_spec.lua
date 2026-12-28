@@ -2644,6 +2644,21 @@ h.describe('tdm-lsp', function()
     end)
   end)
 
+  h.it('returns nothing for a workspace symbol query that matches no declaration', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void { return; }',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('workspace/symbol', { query = 'zzzz' }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'workspace/symbol request failed: ' .. vim.inspect(response))
+      h.equal(#(response.result or {}), 0, 'expected no symbols, got ' .. vim.inspect(response.result))
+      stop(client_id)
+    end)
+  end)
+
 end)
 
 h.run()
