@@ -1133,6 +1133,7 @@ class Server {
               hoverProvider: true,
               definitionProvider: true,
               typeDefinitionProvider: true,
+              implementationProvider: true,
               referencesProvider: true,
               documentHighlightProvider: true,
               completionProvider: { triggerCharacters: ['.'] },
