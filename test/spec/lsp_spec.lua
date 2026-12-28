@@ -3410,4 +3410,158 @@ h.describe('tdm-lsp', function()
   end)
 end)
 
+
+h.describe('tdm-lsp call hierarchy', function()
+  h.it('advertises callHierarchyProvider and prepares an item for a function', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn helper(x: number): number {',
+        '  return x + 1;',
+        '}',
+        '',
+        'const value = 1;',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/prepareCallHierarchy', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 4 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'prepare failed: ' .. vim.inspect(response))
+      local items = response.result
+      h.ok(items ~= nil and #items == 1, 'expected one item, got ' .. vim.inspect(items))
+      h.equal(items[1].name, 'helper')
+      h.equal(items[1].kind, 12)
+      h.equal(items[1].selectionRange.start.line, 0)
+      h.equal(items[1].selectionRange.start.character, 3)
+      h.equal(items[1].range['end'].line, 2)
+      h.ok(
+        client.server_capabilities.callHierarchyProvider == true,
+        'expected callHierarchyProvider in the capabilities'
+      )
+
+      local named = client:request_sync('textDocument/prepareCallHierarchy', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 4, character = 7 },
+      }, TIMEOUT, buf)
+      h.ok(named ~= nil and named.err == nil, 'prepare on a binding failed: ' .. vim.inspect(named))
+      h.equal(named.result, nil, 'a binding is not a call hierarchy item')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('lists the callers of a function with their call sites', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn helper(x: number): number {',
+        '  return x + 1;',
+        '}',
+        '',
+        'fn caller(): number {',
+        '  const a = helper(1);',
+        '  return helper(a);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local prepared = client:request_sync('textDocument/prepareCallHierarchy', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 4 },
+      }, TIMEOUT, buf)
+      local items = prepared.result
+      local incoming = client:request_sync('callHierarchy/incomingCalls', {
+        item = items[1],
+      }, TIMEOUT, buf)
+      h.ok(incoming ~= nil and incoming.err == nil, 'incoming failed: ' .. vim.inspect(incoming))
+      local calls = incoming.result
+      h.ok(calls ~= nil and #calls == 1, 'expected one caller, got ' .. vim.inspect(calls))
+      h.equal(calls[1].from.name, 'caller')
+      h.equal(calls[1].from.selectionRange.start.line, 4)
+      local rows = {}
+      for _, range in ipairs(calls[1].fromRanges) do
+        rows[#rows + 1] = range.start.line
+      end
+      h.equal(vim.inspect(rows), vim.inspect({ 5, 6 }))
+      stop(client_id)
+    end)
+  end)
+
+  h.it('lists the calls a function makes, imported ones included', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib.tdm', {
+        'export fn twice(x: number): number {',
+        '  return x * 2;',
+        '}',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { twice } from "./lib.tdm";',
+        '',
+        'fn helper(x: number): number {',
+        '  return x + 1;',
+        '}',
+        '',
+        'fn main(): void {',
+        '  const a = helper(1);',
+        '  const b = twice(a);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local prepared = client:request_sync('textDocument/prepareCallHierarchy', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 6, character = 4 },
+      }, TIMEOUT, buf)
+      local items = prepared.result
+      h.ok(items ~= nil and #items == 1, 'expected the main item, got ' .. vim.inspect(items))
+      local outgoing = client:request_sync('callHierarchy/outgoingCalls', {
+        item = items[1],
+      }, TIMEOUT, buf)
+      h.ok(outgoing ~= nil and outgoing.err == nil, 'outgoing failed: ' .. vim.inspect(outgoing))
+      local names = {}
+      for _, call in ipairs(outgoing.result or {}) do
+        names[#names + 1] = call.to.name
+      end
+      table.sort(names)
+      h.equal(vim.inspect(names), vim.inspect({ 'helper', 'twice' }))
+      stop(client_id)
+    end)
+  end)
+
+  h.it('finds a caller in another file that imports the function', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local lib = helpers.write(dir .. '/lib.tdm', {
+        'export fn twice(x: number): number {',
+        '  return x * 2;',
+        '}',
+      })
+      helpers.write(dir .. '/app.tdm', {
+        'import { twice } from "./lib.tdm";',
+        '',
+        'fn caller(): number {',
+        '  return twice(2);',
+        '}',
+      })
+      local buf, client_id = start(dir, lib)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local prepared = client:request_sync('textDocument/prepareCallHierarchy', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 12 },
+      }, TIMEOUT, buf)
+      h.ok(prepared ~= nil and prepared.err == nil, 'prepare failed: ' .. vim.inspect(prepared))
+      local items = prepared.result
+      h.ok(items ~= nil and #items == 1, 'expected the library item, got ' .. vim.inspect(items))
+      local calls = client:request_sync('callHierarchy/incomingCalls', { item = items[1] }, TIMEOUT, buf)
+      h.ok(calls ~= nil and calls.err == nil, 'incoming failed: ' .. vim.inspect(calls))
+      local found = calls.result or {}
+      h.equal(#found, 1, 'expected one caller across files, got ' .. vim.inspect(found))
+      h.equal(found[1].from.name, 'caller')
+      stop(client_id)
+    end)
+  end)
+end)
+
 h.run()

@@ -14,6 +14,16 @@
   `workspace/didChangeWatchedFiles` re-runs `tandem check` and `tandem lint`
   for each open document. A client that cannot register watchers gets no
   registration, and a response to the server's own request is ignored.
+- `tdm-lsp` advertises `callHierarchyProvider` and answers
+  `textDocument/prepareCallHierarchy`, `callHierarchy/incomingCalls` and
+  `callHierarchy/outgoingCalls`: the callers of a function (every call site
+  the server can resolve to it, in the current file and in the workspace's
+  other `.tdm` files) and the calls its body makes, with an imported callee
+  pointing at its own file. A caller is the enclosing function, or the class
+  whose member makes the call. A binding or a type prepares nothing.
+  `scripts/probe.lua` reports `callHierarchyProvider`.
+- tests for the capability, the prepared item, callers in one file, callees
+  with an import, and a caller in a file that imports the function.
 - `tdm-lsp` advertises `implementationProvider` and answers
   `textDocument/implementation`: on an interface's name it lists the classes
   that declare `implements` with that interface, and on an interface member it

@@ -580,6 +580,60 @@ function findDeclaration(analysis, token) {
   return declarations.find((d) => d.name === token.text && d.scope === null) || null;
 }
 
+// A call site: an identifier followed by `(`, and not the name a declaration
+// gives itself (`fn name(...)`).
+function isCallSite(tokens, index) {
+  const token = tokens[index];
+  if (!token || token.type !== 'identifier') return false;
+  const next = tokens[index + 1];
+  if (!next || next.type !== 'punct' || next.text !== '(') return false;
+  const previous = tokens[index - 1];
+  if (previous && previous.type === 'identifier' && (previous.text === 'fn' || previous.text === 'extern')) {
+    return false;
+  }
+  if (
+    previous &&
+    previous.type === 'punct' &&
+    previous.text === '*' &&
+    tokens[index - 2] &&
+    tokens[index - 2].type === 'identifier' &&
+    tokens[index - 2].text === 'fn'
+  ) {
+    return false;
+  }
+  return true;
+}
+
+// The CallHierarchyItem for a declaration: the whole function for a function,
+// the name alone for anything without a body, and the name as the selection.
+function callItem(uri, analysis, declaration) {
+  const tokens = analysis.tokens;
+  const index = tokens.indexOf(declaration.token);
+  let range = tokenRange(declaration.token);
+  if (declaration.kind === 'function') {
+    const fn = analysis.functions.find((f) => f.nameIndex === index);
+    if (fn && tokens[fn.start] && tokens[fn.end]) {
+      const start = tokens[fn.start];
+      const end = tokens[fn.end];
+      range = {
+        start: { line: start.line, character: start.character },
+        end: { line: end.endLine, character: end.endCharacter },
+      };
+    }
+  }
+  return {
+    name: declaration.name,
+    kind: declaration.kind === 'class' || declaration.kind === 'interface' || declaration.kind === 'enum' ? 5 : 12,
+    uri,
+    range,
+    selectionRange: tokenRange(declaration.token),
+  };
+}
+
+function callKey(item) {
+  return `${item.uri}:${item.name}:${item.selectionRange.start.line}:${item.selectionRange.start.character}`;
+}
+
 function findDefaultExport(analysis) {
   const { tokens, declarations } = analysis;
   for (let i = 0; i < tokens.length - 1; i++) {
@@ -1146,6 +1200,7 @@ class Server {
               definitionProvider: true,
               typeDefinitionProvider: true,
               implementationProvider: true,
+              callHierarchyProvider: true,
               referencesProvider: true,
               documentHighlightProvider: true,
               completionProvider: { triggerCharacters: ['.'] },
@@ -1222,6 +1277,18 @@ class Server {
       }
       case 'textDocument/implementation': {
         this.send({ id, result: this.implementations(params) });
+        return;
+      }
+      case 'textDocument/prepareCallHierarchy': {
+        this.send({ id, result: this.prepareCallHierarchy(params) });
+        return;
+      }
+      case 'callHierarchy/incomingCalls': {
+        this.send({ id, result: this.incomingCalls(params) });
+        return;
+      }
+      case 'callHierarchy/outgoingCalls': {
+        this.send({ id, result: this.outgoingCalls(params) });
         return;
       }
       case 'textDocument/references': {
@@ -1651,6 +1718,126 @@ class Server {
       }
     }
     return null;
+  }
+
+  analysisFor(uri, cache) {
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const file = filePath(uri);
+    if (file && cache && cache.has(file)) return cache.get(file);
+    const analysis = analyzeDocument(text);
+    if (file && cache) cache.set(file, analysis);
+    return analysis;
+  }
+
+  // The call hierarchy: the function at the cursor, the calls into it, and the
+  // calls it makes. A caller is the enclosing function; a call inside a class
+  // member names the class, because a method has no declaration of its own.
+  prepareCallHierarchy(params) {
+    const uri = params && params.textDocument ? params.textDocument.uri : null;
+    const position = params && params.position ? params.position : null;
+    if (!uri || !position) return null;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const token = tokenAtPosition(analysis.tokens, position);
+    if (!token || token.type !== 'identifier') return null;
+    const cache = new Map();
+    const found = this.resolveSymbol(uri, analysis, token, cache);
+    if (!found || (found.kind !== 'function' && found.kind !== 'extern')) return null;
+    const foundAnalysis = found.uri === uri ? analysis : this.analysisFor(found.uri, cache);
+    if (!foundAnalysis) return null;
+    return [callItem(found.uri, foundAnalysis, found)];
+  }
+
+  incomingCalls(params) {
+    const item = params && params.item;
+    if (!item || typeof item.uri !== 'string' || !item.selectionRange) return null;
+    const uri = item.uri;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const token = tokenAtPosition(analysis.tokens, item.selectionRange.start);
+    if (!token) return null;
+    const cache = new Map();
+    const found = this.resolveSymbol(uri, analysis, token, cache);
+    if (!found || (found.kind !== 'function' && found.kind !== 'extern')) return null;
+
+    const groups = new Map();
+    const scan = (scanUri, scanAnalysis) => {
+      for (let index = 0; index < scanAnalysis.tokens.length; index++) {
+        if (!isCallSite(scanAnalysis.tokens, index)) continue;
+        const site = scanAnalysis.tokens[index];
+        if (site.text !== found.name) continue;
+        const resolved = this.resolveSymbol(scanUri, scanAnalysis, site, cache);
+        if (!sameSymbol(resolved, found)) continue;
+        let from = null;
+        const enclosing = enclosingFunctions(scanAnalysis.functions, index)[0];
+        if (enclosing) {
+          const nameToken = scanAnalysis.tokens[enclosing.nameIndex];
+          from = callItem(scanUri, scanAnalysis, { name: nameToken.text, kind: 'function', token: nameToken });
+        } else {
+          const type = enclosingTypeDeclaration(scanAnalysis, index);
+          if (type) from = callItem(scanUri, scanAnalysis, type.declaration);
+        }
+        if (!from) continue;
+        const key = callKey(from);
+        if (!groups.has(key)) groups.set(key, { from, fromRanges: [] });
+        groups.get(key).fromRanges.push(tokenRange(site));
+      }
+    };
+    scan(uri, analysis);
+    for (const root of this.roots) {
+      const directory = filePath(root);
+      if (!directory) continue;
+      const files = [];
+      collectTandemFiles(directory, files);
+      for (const file of files) {
+        const fileUri = pathToFileURL(file).href;
+        if (fileUri === uri) continue;
+        let otherText;
+        try {
+          otherText = fs.readFileSync(file, 'utf8');
+        } catch {
+          continue;
+        }
+        scan(fileUri, analyzeDocument(otherText));
+      }
+    }
+    return groups.size > 0 ? [...groups.values()] : null;
+  }
+
+  outgoingCalls(params) {
+    const item = params && params.item;
+    if (!item || typeof item.uri !== 'string' || !item.selectionRange) return null;
+    const uri = item.uri;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const token = tokenAtPosition(analysis.tokens, item.selectionRange.start);
+    if (!token) return null;
+    const cache = new Map();
+    const found = this.resolveSymbol(uri, analysis, token, cache);
+    if (!found || found.kind !== 'function') return null;
+    const nameIndex = analysis.tokens.indexOf(token);
+    const fn = analysis.functions.find((f) => f.nameIndex === nameIndex);
+    if (!fn) return null;
+
+    const groups = new Map();
+    for (let index = fn.start; index <= fn.end; index++) {
+      if (!isCallSite(analysis.tokens, index)) continue;
+      const site = analysis.tokens[index];
+      const callee = this.resolveSymbol(uri, analysis, site, cache);
+      if (!callee) continue;
+      if (callee.kind !== 'function' && callee.kind !== 'extern') continue;
+      const calleeAnalysis = callee.uri === uri ? analysis : this.analysisFor(callee.uri, cache);
+      if (!calleeAnalysis) continue;
+      const to = callItem(callee.uri, calleeAnalysis, callee);
+      const key = callKey(to);
+      if (!groups.has(key)) groups.set(key, { to, fromRanges: [] });
+      groups.get(key).fromRanges.push(tokenRange(site));
+    }
+    return groups.size > 0 ? [...groups.values()] : null;
   }
 
   references(params) {
