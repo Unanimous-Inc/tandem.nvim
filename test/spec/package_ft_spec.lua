@@ -1,0 +1,37 @@
+local h = require('test.harness')
+local helpers = require('test.helpers')
+
+local function with_config(fn)
+  local tandem = require('tandem')
+  local saved = vim.deepcopy(tandem.config)
+  local ok, err = xpcall(fn, debug.traceback)
+  tandem.config = saved
+  if not ok then
+    error(err, 0)
+  end
+end
+
+local function manifest(dir)
+  return helpers.write(dir .. '/package.tdm', {
+    '# a package with no dependencies',
+    'name  = "units"',
+    'entry = "main.tdm"',
+    'deps  = []',
+  })
+end
+
+local function source(dir)
+  return helpers.write(dir .. '/main.tdm', { 'fn main(): void {}' })
+end
+
+h.describe('package.tdm filetype', function()
+  h.it('gives package.tdm its own filetype', function()
+    helpers.with_tempdir(function(dir)
+      local path = manifest(dir)
+      local buf = helpers.open(path)
+      h.equal(vim.bo[buf].filetype, 'tandem-package')
+    end)
+  end)
+end)
+
+h.run()
