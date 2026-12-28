@@ -3004,6 +3004,42 @@ h.describe('tdm-lsp', function()
     end)
   end)
 
+  h.it('lists the classes that implement the interface under the cursor', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'interface Shape {',
+        '  area(): number;',
+        '}',
+        'class Square implements Shape {',
+        '  side: number;',
+        '  area(): number { return 0; }',
+        '}',
+        'class Circle implements Shape {',
+        '  radius: number;',
+        '  area(): number { return 0; }',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/implementation', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 12 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'implementation request failed: ' .. vim.inspect(response))
+      local locations = response.result
+      h.ok(locations ~= nil, 'expected the implementing classes')
+      h.equal(#locations, 2, 'expected two implementing classes, got ' .. vim.inspect(locations))
+      local lines = {}
+      for _, location in ipairs(locations) do
+        lines[#lines + 1] = location.range.start.line
+      end
+      h.equal(lines[1], 3)
+      h.equal(lines[2], 7)
+      stop(client_id)
+    end)
+  end)
+
 end)
 
 h.run()
