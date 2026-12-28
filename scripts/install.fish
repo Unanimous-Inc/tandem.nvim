@@ -14,6 +14,7 @@
 #   site/plugin/tandem.lua    :TandemFormat and :TandemInfo
 #   site/lua/tandem           the module
 #   site/queries/tandem       highlights, folds, injections
+#   site/doc/tandem.txt       the :help documentation, with its tags
 #   site/parser/tandem.so     the tree-sitter parser, built here
 #
 # It does not touch init.lua, init.vim, lua/plugins/* or any other config file.
@@ -108,20 +109,21 @@ echo "plugin:     $root"
 echo "treesitter: $treesitter"
 echo "into:       $site"
 
-mkdir -p $site/ftdetect $site/ftplugin $site/indent $site/plugin $site/lua $site/queries $site/parser
+mkdir -p $site/ftdetect $site/ftplugin $site/indent $site/plugin $site/lua $site/queries $site/parser $site/doc
 
 # ---- the text ------------------------------------------------------------
 
 if test $copy_mode -eq 1
     rm -rf $site/ftdetect/tdm.lua $site/ftplugin/tdm.lua $site/indent/tdm.lua $site/plugin/tandem.lua
-    rm -rf $site/lua/tandem $site/queries/tandem
+    rm -rf $site/lua/tandem $site/queries/tandem $site/doc/tandem.txt
     cp $root/ftdetect/tdm.lua $site/ftdetect/tdm.lua
     cp $root/ftplugin/tdm.lua $site/ftplugin/tdm.lua
     cp $root/indent/tdm.lua $site/indent/tdm.lua
     cp $root/plugin/tandem.lua $site/plugin/tandem.lua
     cp -r $root/lua/tandem $site/lua/tandem
     cp -r $root/queries/tandem $site/queries/tandem
-    for path in ftdetect/tdm.lua ftplugin/tdm.lua indent/tdm.lua plugin/tandem.lua lua/tandem/init.lua queries/tandem/highlights.scm
+    cp $root/doc/tandem.txt $site/doc/tandem.txt
+    for path in ftdetect/tdm.lua ftplugin/tdm.lua indent/tdm.lua plugin/tandem.lua lua/tandem/init.lua queries/tandem/highlights.scm doc/tandem.txt
         if not test -f $site/$path
             echo "tdm-install: FAILED to copy $site/$path" >&2
             exit 1
@@ -130,20 +132,37 @@ if test $copy_mode -eq 1
     echo "copied the plugin"
 else
     rm -rf $site/ftdetect/tdm.lua $site/ftplugin/tdm.lua $site/indent/tdm.lua $site/plugin/tandem.lua
-    rm -rf $site/lua/tandem $site/queries/tandem
+    rm -rf $site/lua/tandem $site/queries/tandem $site/doc/tandem.txt
     ln -sf $root/ftdetect/tdm.lua $site/ftdetect/tdm.lua
     ln -sf $root/ftplugin/tdm.lua $site/ftplugin/tdm.lua
     ln -sf $root/indent/tdm.lua $site/indent/tdm.lua
     ln -sf $root/plugin/tandem.lua $site/plugin/tandem.lua
     ln -sfn $root/lua/tandem $site/lua/tandem
     ln -sfn $root/queries/tandem $site/queries/tandem
-    for path in ftdetect/tdm.lua ftplugin/tdm.lua indent/tdm.lua plugin/tandem.lua lua/tandem queries/tandem
+    ln -sf $root/doc/tandem.txt $site/doc/tandem.txt
+    for path in ftdetect/tdm.lua ftplugin/tdm.lua indent/tdm.lua plugin/tandem.lua lua/tandem queries/tandem doc/tandem.txt
         if not test -L $site/$path
             echo "tdm-install: FAILED to link $site/$path" >&2
             exit 1
         end
     end
     echo "linked the plugin"
+end
+
+# ---- the help tags -------------------------------------------------------
+
+# :help finds a plugin's documentation through the tags file beside it, so the
+# install builds it. Neovim is doing the build; without one the text is still
+# there and a plugin manager will tag it later.
+if command -q nvim
+    nvim --headless -c "helptags $site/doc" -c q 2>/dev/null
+    if test -f $site/doc/tags
+        echo "help tags at $site/doc/tags (:help tandem)"
+    else
+        echo "tdm-install: could not build $site/doc/tags; run :helptags $site/doc in Neovim" >&2
+    end
+else
+    echo "note: no nvim on PATH; :helptags $site/doc builds the help tags"
 end
 
 # ---- the parser ----------------------------------------------------------
