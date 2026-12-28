@@ -10,6 +10,8 @@
 #
 #   site/ftdetect/tdm.lua     the filetype
 #   site/ftplugin/tdm.lua     buffer settings, highlighting, folding, LSP
+#   site/ftplugin/tandem-package.lua  buffer settings for package.tdm
+#   site/syntax/tandem-package.vim    highlighting for package.tdm
 #   site/indent/tdm.lua       the indent expression
 #   site/plugin/tandem.lua    :TandemFormat and :TandemInfo
 #   site/lua/tandem           the module
@@ -109,21 +111,23 @@ echo "plugin:     $root"
 echo "treesitter: $treesitter"
 echo "into:       $site"
 
-mkdir -p $site/ftdetect $site/ftplugin $site/indent $site/plugin $site/lua $site/queries $site/parser $site/doc
+mkdir -p $site/ftdetect $site/ftplugin $site/indent $site/plugin $site/lua $site/queries $site/parser $site/doc $site/syntax
 
 # ---- the text ------------------------------------------------------------
 
 if test $copy_mode -eq 1
-    rm -rf $site/ftdetect/tdm.lua $site/ftplugin/tdm.lua $site/indent/tdm.lua $site/plugin/tandem.lua
+    rm -rf $site/ftdetect/tdm.lua $site/ftplugin/tdm.lua $site/ftplugin/tandem-package.lua $site/syntax/tandem-package.vim $site/indent/tdm.lua $site/plugin/tandem.lua
     rm -rf $site/lua/tandem $site/queries/tandem $site/doc/tandem.txt
     cp $root/ftdetect/tdm.lua $site/ftdetect/tdm.lua
     cp $root/ftplugin/tdm.lua $site/ftplugin/tdm.lua
+    cp $root/ftplugin/tandem-package.lua $site/ftplugin/tandem-package.lua
+    cp $root/syntax/tandem-package.vim $site/syntax/tandem-package.vim
     cp $root/indent/tdm.lua $site/indent/tdm.lua
     cp $root/plugin/tandem.lua $site/plugin/tandem.lua
     cp -r $root/lua/tandem $site/lua/tandem
     cp -r $root/queries/tandem $site/queries/tandem
     cp $root/doc/tandem.txt $site/doc/tandem.txt
-    for path in ftdetect/tdm.lua ftplugin/tdm.lua indent/tdm.lua plugin/tandem.lua lua/tandem/init.lua queries/tandem/highlights.scm doc/tandem.txt
+    for path in ftdetect/tdm.lua ftplugin/tdm.lua ftplugin/tandem-package.lua syntax/tandem-package.vim indent/tdm.lua plugin/tandem.lua lua/tandem/init.lua queries/tandem/highlights.scm doc/tandem.txt
         if not test -f $site/$path
             echo "tdm-install: FAILED to copy $site/$path" >&2
             exit 1
@@ -131,16 +135,18 @@ if test $copy_mode -eq 1
     end
     echo "copied the plugin"
 else
-    rm -rf $site/ftdetect/tdm.lua $site/ftplugin/tdm.lua $site/indent/tdm.lua $site/plugin/tandem.lua
+    rm -rf $site/ftdetect/tdm.lua $site/ftplugin/tdm.lua $site/ftplugin/tandem-package.lua $site/syntax/tandem-package.vim $site/indent/tdm.lua $site/plugin/tandem.lua
     rm -rf $site/lua/tandem $site/queries/tandem $site/doc/tandem.txt
     ln -sf $root/ftdetect/tdm.lua $site/ftdetect/tdm.lua
     ln -sf $root/ftplugin/tdm.lua $site/ftplugin/tdm.lua
+    ln -sf $root/ftplugin/tandem-package.lua $site/ftplugin/tandem-package.lua
+    ln -sf $root/syntax/tandem-package.vim $site/syntax/tandem-package.vim
     ln -sf $root/indent/tdm.lua $site/indent/tdm.lua
     ln -sf $root/plugin/tandem.lua $site/plugin/tandem.lua
     ln -sfn $root/lua/tandem $site/lua/tandem
     ln -sfn $root/queries/tandem $site/queries/tandem
     ln -sf $root/doc/tandem.txt $site/doc/tandem.txt
-    for path in ftdetect/tdm.lua ftplugin/tdm.lua indent/tdm.lua plugin/tandem.lua lua/tandem queries/tandem doc/tandem.txt
+    for path in ftdetect/tdm.lua ftplugin/tdm.lua ftplugin/tandem-package.lua syntax/tandem-package.vim indent/tdm.lua plugin/tandem.lua lua/tandem queries/tandem doc/tandem.txt
         if not test -L $site/$path
             echo "tdm-install: FAILED to link $site/$path" >&2
             exit 1
