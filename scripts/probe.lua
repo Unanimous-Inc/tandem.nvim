@@ -152,6 +152,7 @@ else
       'typeDefinitionProvider',
       'implementationProvider',
       'callHierarchyProvider',
+      'typeHierarchyProvider',
       'referencesProvider',
       'documentHighlightProvider',
       'completionProvider',
