@@ -113,6 +113,38 @@ h.describe('tandem pkg', function()
       end)
     end)
   end)
+
+  h.it('reports package errors into the quickfix list', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler = fake_compiler(
+          dir,
+          '#!/bin/sh\nprintf "%s/package.tdm:3: cannot find package \\"/x\\"\\n" "' .. dir .. '" >&2\nexit 1\n'
+        )
+        tandem.config.compiler = compiler
+        helpers.write(dir .. '/package.tdm', {
+          'name = "geometry"',
+          'entry = "src/main.tdm"',
+          'deps = ["./missing"]',
+        })
+        local path = helpers.write(dir .. '/src/app.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        vim.fn.setqflist({}, 'r')
+        local ok, err = tandem.pkg(buf)
+        h.equal(ok, false)
+        h.contains(err, 'tandem pkg exited 1')
+        h.contains(err, 'cannot find package')
+        local items = vim.fn.getqflist()
+        h.equal(#items, 1, 'expected one quickfix item, got ' .. vim.inspect(items))
+        h.equal(items[1].lnum, 3)
+        h.contains(items[1].text, 'cannot find package')
+        h.equal(items[1].type, 'E')
+        h.equal(vim.fn.getqflist({ title = 1 }).title, 'TandemPkg')
+        close_quickfix()
+      end)
+    end)
+  end)
 end)
 
 h.run()
