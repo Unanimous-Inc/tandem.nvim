@@ -2633,6 +2633,37 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('reports workspace symbol kinds and container names', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+        'export type Length = number;',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'const value = 1;',
+        'interface Shape { sides: number; }',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('workspace/symbol', {
+        query = '',
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'workspace/symbol request failed: ' .. vim.inspect(response))
+      local by_name = {}
+      for _, symbol in ipairs(response.result) do
+        by_name[symbol.name] = symbol
+      end
+      h.equal(by_name.area.kind, 12)
+      h.equal(by_name.area.containerName, 'lib/geometry.tdm')
+      h.equal(by_name.Length.kind, 26)
+      h.equal(by_name.value.kind, 14)
+      h.equal(by_name.value.containerName, 'app.tdm')
+      h.equal(by_name.Shape.kind, 11)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
