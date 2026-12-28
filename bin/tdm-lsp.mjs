@@ -753,6 +753,21 @@ function resolveImport(fromFile, source) {
   return null;
 }
 
+// The import source string that names `toFile` from `fromFile`: relative to
+// the importing file, in the style the original used — no `.tdm` when it had
+// none, and the directory itself when the old target was an index.
+function relativeImportSource(fromFile, toFile, original) {
+  let rel = path.relative(path.dirname(fromFile), toFile).split(path.sep).join('/');
+  if (!rel.startsWith('.')) rel = './' + rel;
+  if (rel.endsWith('/index.tdm') && !original.endsWith('/index.tdm')) {
+    rel = rel.slice(0, -'/index.tdm'.length);
+    if (rel === '' || rel === '.') rel = '.';
+  } else if (rel.endsWith('.tdm') && !original.endsWith('.tdm')) {
+    rel = rel.slice(0, -4);
+  }
+  return rel;
+}
+
 function sameSymbol(a, b) {
   return (
     a &&
@@ -1321,6 +1336,11 @@ class Server {
                 full: true,
               },
               workspaceSymbolProvider: true,
+              workspace: {
+                fileOperations: {
+                  willRename: { filters: [{ pattern: { glob: '**/*.tdm' } }] },
+                },
+              },
             },
           },
         });
@@ -1448,6 +1468,13 @@ class Server {
       }
       case 'textDocument/signatureHelp': {
         this.send({ id, result: this.signatureHelp(params) });
+        return;
+      }
+      case 'workspace/willRenameFiles': {
+        this.send({ id, result: this.filesToRename(params) });
+        return;
+      }
+      case 'workspace/didRenameFiles': {
         return;
       }
       case 'textDocument/inlayHint': {
@@ -2593,9 +2620,9 @@ class Server {
   // Project-wide symbol search: every top-level declaration in every .tdm file
   // under the workspace roots, filtered by the query. Open buffers win over the
   // text on disk, so an unsaved declaration is searchable too.
-  workspaceSymbols(params) {
-    const query = params && typeof params.query === 'string' ? params.query : '';
-    const needle = query.toLowerCase();
+  // Every Tandem file of the workspace: the walk under each root plus any
+  // open document that lives outside them.
+  workspaceUris() {
     const files = [];
     for (const root of this.roots) {
       const directory = filePath(root);
@@ -2605,6 +2632,55 @@ class Server {
     for (const uri of this.documents.keys()) {
       if (!uris.includes(uri)) uris.push(uri);
     }
+    return uris;
+  }
+
+  // Imports follow a file that moves: for every workspace document, an import
+  // source string that resolved to the old path is rewritten relative to the
+  // importing file, keeping the style the original used.
+  filesToRename(params) {
+    const files = params && Array.isArray(params.files) ? params.files : [];
+    const changes = {};
+    for (const file of files) {
+      const oldFile = file && file.oldUri ? filePath(file.oldUri) : null;
+      const newFile = file && file.newUri ? filePath(file.newUri) : null;
+      if (!oldFile || !newFile || oldFile === newFile) continue;
+      if (!oldFile.endsWith('.tdm') || !newFile.endsWith('.tdm')) continue;
+      for (const uri of this.workspaceUris()) {
+        const text = this.documentText(uri);
+        if (text === null) continue;
+        const fromFile = filePath(uri);
+        if (!fromFile || fromFile === oldFile) continue;
+        const analysis = analyzeDocument(text);
+        const edits = [];
+        const seen = new Set();
+        for (const imported of analysis.imports.values()) {
+          const token = imported.sourceToken;
+          if (!token || token.line !== token.endLine) continue;
+          const key = `${token.line}:${token.character}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          if (resolveImport(fromFile, imported.source) !== oldFile) continue;
+          const source = relativeImportSource(fromFile, newFile, imported.source);
+          if (source === imported.source) continue;
+          edits.push({
+            range: {
+              start: { line: token.line, character: token.character + 1 },
+              end: { line: token.endLine, character: token.endCharacter - 1 },
+            },
+            newText: source,
+          });
+        }
+        if (edits.length > 0) changes[uri] = edits;
+      }
+    }
+    return Object.keys(changes).length > 0 ? { changes } : null;
+  }
+
+  workspaceSymbols(params) {
+    const query = params && typeof params.query === 'string' ? params.query : '';
+    const needle = query.toLowerCase();
+    const uris = this.workspaceUris();
     const symbols = [];
     for (const uri of uris) {
       const text = this.documentText(uri);

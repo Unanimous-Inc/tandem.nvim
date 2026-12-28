@@ -4231,4 +4231,190 @@ h.describe('tdm-lsp type hierarchy', function()
   end)
 end)
 
+h.describe('tdm-lsp rename file operations', function()
+  h.it('advertises the rename file operation', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', SAMPLE)
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local advertised = helpers.wait_for(function()
+        return client.server_capabilities.workspace ~= nil
+          and client.server_capabilities.workspace.fileOperations ~= nil
+          and client.server_capabilities.workspace.fileOperations.willRename ~= nil
+      end, TIMEOUT)
+      h.ok(advertised, 'tdm-lsp did not advertise workspace.fileOperations.willRename')
+      local filters = client.server_capabilities.workspace.fileOperations.willRename.filters or {}
+      local glob = filters[1] and filters[1].pattern and filters[1].pattern.glob
+      h.equal(glob, '**/*.tdm')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('rewrites an import when the imported file is renamed', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/units.tdm', {
+        'export fn add(a: number, b: number): number { return a + b; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { add } from "./lib/units";',
+        'fn main(): void { return; }',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('workspace/willRenameFiles', {
+        files = {
+          {
+            oldUri = vim.uri_from_fname(dir .. '/lib/units.tdm'),
+            newUri = vim.uri_from_fname(dir .. '/lib/math.tdm'),
+          },
+        },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'willRenameFiles failed: ' .. vim.inspect(response))
+      local edits = response.result and response.result.changes and response.result.changes[vim.uri_from_fname(path)]
+      h.ok(edits ~= nil, 'expected an edit for the importing file, got ' .. vim.inspect(response.result))
+      h.equal(#edits, 1)
+      h.equal(edits[1].newText, './lib/math')
+      h.equal(edits[1].range.start.line, 0)
+      h.equal(edits[1].range.start.character, 21)
+      h.equal(edits[1].range['end'].line, 0)
+      h.equal(edits[1].range['end'].character, 32)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('keeps the extension style of the import it rewrites', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/units.tdm', {
+        'export fn add(a: number, b: number): number { return a + b; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { add } from "./lib/units.tdm";',
+        'fn main(): void { return; }',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('workspace/willRenameFiles', {
+        files = {
+          {
+            oldUri = vim.uri_from_fname(dir .. '/lib/units.tdm'),
+            newUri = vim.uri_from_fname(dir .. '/lib/math.tdm'),
+          },
+        },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'willRenameFiles failed: ' .. vim.inspect(response))
+      local edits = response.result and response.result.changes and response.result.changes[vim.uri_from_fname(path)]
+      h.ok(edits ~= nil, 'expected an edit for the importing file, got ' .. vim.inspect(response.result))
+      h.equal(edits[1].newText, './lib/math.tdm')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('points an index import at the renamed index file', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/index.tdm', {
+        'export fn add(a: number, b: number): number { return a + b; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { add } from "./lib";',
+        'fn main(): void { return; }',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('workspace/willRenameFiles', {
+        files = {
+          {
+            oldUri = vim.uri_from_fname(dir .. '/lib/index.tdm'),
+            newUri = vim.uri_from_fname(dir .. '/lib/units.tdm'),
+          },
+        },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'willRenameFiles failed: ' .. vim.inspect(response))
+      local edits = response.result and response.result.changes and response.result.changes[vim.uri_from_fname(path)]
+      h.ok(edits ~= nil, 'expected an edit for the importing file, got ' .. vim.inspect(response.result))
+      h.equal(edits[1].newText, './lib/units')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('rewrites the import relative to the importing file', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/units.tdm', {
+        'export fn add(a: number, b: number): number { return a + b; }',
+      })
+      local path = helpers.write(dir .. '/src/app.tdm', {
+        'import { add } from "../lib/units";',
+        'fn main(): void { return; }',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('workspace/willRenameFiles', {
+        files = {
+          {
+            oldUri = vim.uri_from_fname(dir .. '/lib/units.tdm'),
+            newUri = vim.uri_from_fname(dir .. '/lib/math/units.tdm'),
+          },
+        },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'willRenameFiles failed: ' .. vim.inspect(response))
+      local edits = response.result and response.result.changes and response.result.changes[vim.uri_from_fname(path)]
+      h.ok(edits ~= nil, 'expected an edit for the importing file, got ' .. vim.inspect(response.result))
+      h.equal(edits[1].newText, '../lib/math/units')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('answers nothing when no file imports the renamed file', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/units.tdm', {
+        'export fn add(a: number, b: number): number { return a + b; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void { return; }',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('workspace/willRenameFiles', {
+        files = {
+          {
+            oldUri = vim.uri_from_fname(dir .. '/lib/units.tdm'),
+            newUri = vim.uri_from_fname(dir .. '/lib/math.tdm'),
+          },
+        },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'willRenameFiles failed: ' .. vim.inspect(response))
+      h.ok(response.result == nil or response.result == vim.NIL, 'expected no edits, got ' .. vim.inspect(response.result))
+      stop(client_id)
+    end)
+  end)
+
+  h.it('ignores a rename of a file that is not Tandem source', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/notes.txt', { 'nothing' })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void { return; }',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('workspace/willRenameFiles', {
+        files = {
+          {
+            oldUri = vim.uri_from_fname(dir .. '/notes.txt'),
+            newUri = vim.uri_from_fname(dir .. '/other.txt'),
+          },
+        },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'willRenameFiles failed: ' .. vim.inspect(response))
+      h.ok(response.result == nil or response.result == vim.NIL, 'expected no edits, got ' .. vim.inspect(response.result))
+      stop(client_id)
+    end)
+  end)
+end)
+
 h.run()

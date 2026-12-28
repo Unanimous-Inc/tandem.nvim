@@ -12,7 +12,7 @@ semicolons and types.
 ![status](https://img.shields.io/badge/status-v0.1.0-blue)
 
 **Docs status:** documents the plugin against Tandem 4.13.0 and
-tandem-treesitter at `38c8571`, checked at `2316c17`.
+tandem-treesitter at `38c8571`, checked at `173dc8f`.
 
 ## Install
 
@@ -114,6 +114,7 @@ queries and starts tree-sitter itself.
 | Document highlights | `tdm-lsp` highlights the declaration and every use of the name under the cursor in the current file, marking the declaration as a write and uses as reads |
 | Completion | `tdm-lsp` completes declarations in scope, imported bindings and Tandem keywords, filtered by the prefix before the cursor; after a `.` it completes the fields, methods and enum members of the receiver's type, inside an import source string it completes the `.tdm` files and folders of the directory the string names, and inside an import's braces the names the imported module exports |
 | Document links | `tdm-lsp` links each import source string to the imported file, resolving `.tdm` and directory-index imports |
+| Imports on rename | `tdm-lsp` rewrites an import source string when the file it names is renamed or moved, relative to the importing file and in the style the original used |
 | Rename | `tdm-lsp` renames the name under the cursor and its uses: a local binding or parameter in the current file, a named import in the current file and the imported file, and an alias or default import only in the current file; `prepareRename` reports the range and placeholder |
 | Document symbols | `tdm-lsp` lists top-level functions, classes, interfaces, enums, types, externs, `let`/`const` bindings and function parameters for the outline |
 | Workspace symbols | `tdm-lsp` lists every top-level declaration in the workspace's `.tdm` files, filtered by the query, for `vim.lsp.buf.workspace_symbol()` |
@@ -256,6 +257,13 @@ import source string becomes a link to the imported file, resolving a missing
 same statement share one link, and an import whose target cannot be found keeps
 its range and tooltip without a target. A file with no imports returns an empty
 list, and a missing file returns nothing.
+
+`tdm-lsp` also answers `workspace/willRenameFiles`: when a `.tdm` file is
+renamed or moved, every import source string in the workspace that resolved to
+it is rewritten relative to the importing file — no `.tdm` when the original had
+none, and the directory itself when the old target was an index. A rename of a
+file nothing imports, or of a file that is not Tandem source, returns nothing.
+Neovim sends the request from `vim.lsp.util.rename()`.
 
 `tdm-lsp` also answers `textDocument/prepareRename` and
 `textDocument/rename`. Prepare returns the identifier's range and placeholder,
