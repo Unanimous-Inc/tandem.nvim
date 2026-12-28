@@ -3409,6 +3409,49 @@ h.describe('tdm-lsp', function()
     end)
   end)
 
+local IMPORT_EXPORTS_LIB = {
+  'export class Circle {',
+  '  radius: number;',
+  '  area(): number { return 0; }',
+  '}',
+  'export const PI: number = 3.14;',
+  'export fn perimeter(r: number): number { return 0; }',
+  'const hidden: number = 1;',
+  'export type Radius = number;',
+  'export enum Kind { A = 1, B }',
+}
+
+  h.it('completes the names an imported module exports', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', IMPORT_EXPORTS_LIB)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { } from "./lib/geometry.tdm";',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 9 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local items = response.result.items
+      local labels = {}
+      for _, item in ipairs(items) do
+        table.insert(labels, item.label)
+      end
+      table.sort(labels)
+      h.equal(table.concat(labels, ','), 'Circle,Kind,PI,Radius,perimeter')
+      h.equal(completion_item(items, 'Circle').kind, 7)
+      h.equal(completion_item(items, 'perimeter').kind, 3)
+      h.equal(completion_item(items, 'PI').kind, 21)
+      h.equal(completion_item(items, 'Kind').kind, 13)
+      h.equal(completion_item(items, 'Radius').kind, 25)
+      h.equal(completion_item(items, 'hidden'), nil)
+      stop(client_id)
+    end)
+  end)
+
   h.it('lists the folders an import source string can reach', function()
     helpers.with_tempdir(function(dir)
       vim.env.TANDEM_BIN = fake_tandem(dir)
