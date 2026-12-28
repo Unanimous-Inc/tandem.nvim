@@ -4367,6 +4367,31 @@ h.describe('tdm-lsp rename file operations', function()
       stop(client_id)
     end)
   end)
+
+  h.it('answers nothing when no file imports the renamed file', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/units.tdm', {
+        'export fn add(a: number, b: number): number { return a + b; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void { return; }',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('workspace/willRenameFiles', {
+        files = {
+          {
+            oldUri = vim.uri_from_fname(dir .. '/lib/units.tdm'),
+            newUri = vim.uri_from_fname(dir .. '/lib/math.tdm'),
+          },
+        },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'willRenameFiles failed: ' .. vim.inspect(response))
+      h.ok(response.result == nil or response.result == vim.NIL, 'expected no edits, got ' .. vim.inspect(response.result))
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
