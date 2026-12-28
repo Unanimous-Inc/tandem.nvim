@@ -149,6 +149,30 @@ h.describe('tandem pkg', function()
   h.it('defines :TandemPkg', function()
     h.equal(vim.fn.exists(':TandemPkg'), 2)
   end)
+
+  h.it(':TandemPkg opens the load order buffer', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler = fake_compiler(
+          dir,
+          '#!/bin/sh\nprintf "geometry\\t%s/src/main.tdm\\n" "' .. dir .. '"\nexit 0\n'
+        )
+        tandem.config.compiler = compiler
+        helpers.write(dir .. '/package.tdm', { 'name = "geometry"', 'entry = "src/main.tdm"', 'deps = []' })
+        local path = helpers.write(dir .. '/src/app.tdm', { 'fn main(): void {}' })
+        helpers.open(path)
+        vim.cmd('TandemPkg')
+        local out = vim.api.nvim_get_current_buf()
+        h.equal(vim.bo[out].buftype, 'nofile')
+        h.equal(vim.bo[out].filetype, 'tandem-pkg')
+        h.equal(vim.api.nvim_buf_get_lines(out, 0, -1, false), {
+          'geometry\t' .. dir .. '/src/main.tdm',
+        })
+        pcall(vim.api.nvim_buf_delete, out, { force = true })
+      end)
+    end)
+  end)
 end)
 
 h.run()
