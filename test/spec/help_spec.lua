@@ -77,6 +77,19 @@ h.describe('tandem help', function()
       end
     end)
   end)
+
+  h.it('names every module function in the help file', function()
+    local tandem = require('tandem')
+    local text = doc_text()
+    local missing = {}
+    for key, value in pairs(tandem) do
+      if type(value) == 'function' and not text:find('tandem.' .. key, 1, true) then
+        missing[#missing + 1] = key
+      end
+    end
+    table.sort(missing)
+    h.equal(missing, {}, 'functions not in the help file: ' .. table.concat(missing, ', '))
+  end)
 end)
 
 h.run()
