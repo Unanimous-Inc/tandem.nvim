@@ -1332,6 +1332,10 @@ class Server {
         this.send({ id, result: this.supertypes(params) });
         return;
       }
+      case 'typeHierarchy/subtypes': {
+        this.send({ id, result: this.subtypes(params) });
+        return;
+      }
       case 'textDocument/prepareCallHierarchy': {
         this.send({ id, result: this.prepareCallHierarchy(params) });
         return;
@@ -1977,6 +1981,34 @@ class Server {
       if (seen.has(key)) continue;
       seen.add(key);
       items.push(entry);
+    }
+    return items.length > 0 ? items : null;
+  }
+
+  subtypes(params) {
+    const item = params && params.item;
+    if (!item || typeof item.uri !== 'string' || !item.selectionRange) return null;
+    const uri = item.uri;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const token = tokenAtPosition(analysis.tokens, item.selectionRange.start);
+    if (!token || token.type !== 'identifier') return null;
+    const cache = new Map();
+    const found = this.resolveTypeName(uri, analysis, token.text, cache);
+    if (!found) return null;
+    const foundAnalysis = found.uri === uri ? analysis : this.analysisFor(found.uri, cache);
+    if (!foundAnalysis) return null;
+
+    const items = [];
+    for (const declaration of foundAnalysis.declarations) {
+      if (declaration.kind !== 'class' && declaration.kind !== 'interface') continue;
+      const clauses = [
+        ...typeClauseNames(foundAnalysis, declaration, 'extends'),
+        ...typeClauseNames(foundAnalysis, declaration, 'implements'),
+      ];
+      if (!clauses.includes(found.name)) continue;
+      items.push(typeItem(found.uri, foundAnalysis, declaration));
     }
     return items.length > 0 ? items : null;
   }
