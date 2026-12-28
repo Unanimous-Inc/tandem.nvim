@@ -1313,6 +1313,13 @@ class Server {
               documentSymbolProvider: true,
               signatureHelpProvider: { triggerCharacters: ['(', ','] },
               inlayHintProvider: true,
+              semanticTokensProvider: {
+                legend: {
+                  tokenTypes: SEMANTIC_TOKEN_TYPES,
+                  tokenModifiers: SEMANTIC_TOKEN_MODIFIERS,
+                },
+                full: true,
+              },
               workspaceSymbolProvider: true,
             },
           },
@@ -1445,6 +1452,10 @@ class Server {
       }
       case 'textDocument/inlayHint': {
         this.send({ id, result: this.inlayHints(params) });
+        return;
+      }
+      case 'textDocument/semanticTokens/full': {
+        this.send({ id, result: this.semanticTokens(params) });
         return;
       }
       default:
