@@ -1439,6 +1439,76 @@ class Server {
     return { ...declaration, uri: pathToFileURL(target).href, source: imported.source };
   }
 
+  // A member access (`value.member`): the member declared in the type of the
+  // value before the dot, in this file or in the file the type is imported
+  // from.
+  memberSymbol(uri, analysis, token, cache, text) {
+    const tokens = analysis.tokens;
+    const index = tokens.indexOf(token);
+    if (index < 2) return null;
+    const dot = tokens[index - 1];
+    if (!dot || dot.type !== 'punct' || dot.text !== '.') return null;
+    const receiver = tokens[index - 2];
+    if (!receiver || receiver.type !== 'identifier') return null;
+    const found = this.resolveSymbol(uri, analysis, receiver, cache);
+    if (!found) return null;
+    const declared = declaredTypeName(found);
+    if (!declared) return null;
+    const typeName = declared.split('.').pop();
+    const isType = (d) =>
+      d.kind === 'class' || d.kind === 'interface' || d.kind === 'enum';
+    const local = analysis.declarations.find(
+      (d) => d.name === typeName && isType(d)
+    );
+    if (local) {
+      const member = memberToken(analysis, local, token.text);
+      if (!member) return null;
+      return {
+        uri,
+        token: member,
+        typeName,
+        signature: (text.split('\n')[member.line] || '').trim(),
+      };
+    }
+    const imported = analysis.imports.get(typeName);
+    if (!imported) return null;
+    const file = filePath(uri);
+    if (!file) return null;
+    const target = resolveImport(file, imported.source);
+    if (!target) return null;
+    let targetAnalysis = cache ? cache.get(target) : null;
+    let targetText = null;
+    if (!targetAnalysis) {
+      try {
+        targetText = fs.readFileSync(target, 'utf8');
+      } catch {
+        return null;
+      }
+      targetAnalysis = analyzeDocument(targetText);
+      if (cache) cache.set(target, targetAnalysis);
+    }
+    const declaration = targetAnalysis.declarations.find(
+      (d) => d.name === typeName && isType(d)
+    );
+    if (!declaration) return null;
+    const member = memberToken(targetAnalysis, declaration, token.text);
+    if (!member) return null;
+    if (targetText === null) {
+      try {
+        targetText = fs.readFileSync(target, 'utf8');
+      } catch {
+        return null;
+      }
+    }
+    return {
+      uri: pathToFileURL(target).href,
+      token: member,
+      typeName,
+      source: imported.source,
+      signature: (targetText.split('\n')[member.line] || '').trim(),
+    };
+  }
+
   hover(params) {
     const uri = params && params.textDocument ? params.textDocument.uri : null;
     const position = params && params.position ? params.position : null;
