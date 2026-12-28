@@ -3293,6 +3293,43 @@ h.describe('tdm-lsp call hierarchy', function()
       stop(client_id)
     end)
   end)
+
+  h.it('lists the callers of a function with their call sites', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn helper(x: number): number {',
+        '  return x + 1;',
+        '}',
+        '',
+        'fn caller(): number {',
+        '  const a = helper(1);',
+        '  return helper(a);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local prepared = client:request_sync('textDocument/prepareCallHierarchy', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 4 },
+      }, TIMEOUT, buf)
+      local items = prepared.result
+      local incoming = client:request_sync('callHierarchy/incomingCalls', {
+        item = items[1],
+      }, TIMEOUT, buf)
+      h.ok(incoming ~= nil and incoming.err == nil, 'incoming failed: ' .. vim.inspect(incoming))
+      local calls = incoming.result
+      h.ok(calls ~= nil and #calls == 1, 'expected one caller, got ' .. vim.inspect(calls))
+      h.equal(calls[1].from.name, 'caller')
+      h.equal(calls[1].from.selectionRange.start.line, 4)
+      local rows = {}
+      for _, range in ipairs(calls[1].fromRanges) do
+        rows[#rows + 1] = range.start.line
+      end
+      h.equal(vim.inspect(rows), vim.inspect({ 5, 6 }))
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
