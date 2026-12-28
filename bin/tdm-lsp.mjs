@@ -1058,6 +1058,10 @@ class Server {
         this.send({ id, result: this.documentSymbols(params) });
         return;
       }
+      case 'workspace/symbol': {
+        this.send({ id, result: this.workspaceSymbols(params) });
+        return;
+      }
       case 'textDocument/signatureHelp': {
         this.send({ id, result: this.signatureHelp(params) });
         return;
@@ -1553,6 +1557,42 @@ class Server {
         }
       }
       symbols.push(symbol);
+    }
+    return symbols;
+  }
+
+  // Project-wide symbol search: every top-level declaration in every .tdm file
+  // under the workspace roots, filtered by the query. Open buffers win over the
+  // text on disk, so an unsaved declaration is searchable too.
+  workspaceSymbols(params) {
+    const query = params && typeof params.query === 'string' ? params.query : '';
+    const needle = query.toLowerCase();
+    const files = [];
+    for (const root of this.roots) {
+      const directory = filePath(root);
+      if (directory) collectTandemFiles(directory, files);
+    }
+    const uris = files.map((file) => pathToFileURL(file).href);
+    for (const uri of this.documents.keys()) {
+      if (!uris.includes(uri)) uris.push(uri);
+    }
+    const symbols = [];
+    for (const uri of uris) {
+      const text = this.documentText(uri);
+      if (text === null) continue;
+      const analysis = analyzeDocument(text);
+      for (const declaration of analysis.declarations) {
+        if (declaration.scope !== null) continue;
+        if (needle && !declaration.name.toLowerCase().includes(needle)) continue;
+        symbols.push({
+          name: declaration.name,
+          kind: SYMBOL_KINDS[declaration.kind] || 13,
+          location: {
+            uri,
+            range: declarationRange(text, analysis.starts, analysis, declaration),
+          },
+        });
+      }
     }
     return symbols;
   }
