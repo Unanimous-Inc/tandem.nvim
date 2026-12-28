@@ -3596,6 +3596,26 @@ local IMPORT_EXPORTS_LIB = {
     end)
   end)
 
+  h.it('advertises semanticTokensProvider with a legend', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', { 'fn main(): void {}' })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local advertised = helpers.wait_for(function()
+        return client.server_capabilities.semanticTokensProvider ~= nil
+      end, TIMEOUT)
+      h.ok(advertised, 'tdm-lsp did not advertise semanticTokensProvider')
+      local provider = client.server_capabilities.semanticTokensProvider
+      h.equal(provider.full, true)
+      h.equal(provider.legend.tokenTypes[6], 'function')
+      h.equal(provider.legend.tokenTypes[8], 'parameter')
+      h.equal(provider.legend.tokenModifiers[1], 'declaration')
+      h.equal(provider.legend.tokenModifiers[2], 'readonly')
+      stop(client_id)
+    end)
+  end)
+
   h.it('lists the folders an import source string can reach', function()
     helpers.with_tempdir(function(dir)
       vim.env.TANDEM_BIN = fake_tandem(dir)
