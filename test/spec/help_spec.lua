@@ -67,6 +67,16 @@ h.describe('tandem help', function()
     end
     h.equal(missing, {}, 'commands without a help tag: ' .. table.concat(missing, ', '))
   end)
+
+  h.it('resolves every :Tandem command tag from :help', function()
+    with_help(function()
+      for _, name in ipairs(tandem_commands()) do
+        vim.cmd('help :' .. name)
+        local line = vim.api.nvim_get_current_line()
+        h.contains(line, '*:' .. name .. '*', 'help for :' .. name)
+      end
+    end)
+  end)
 end)
 
 h.run()
