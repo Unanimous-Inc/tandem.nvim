@@ -2580,6 +2580,37 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('returns workspace symbols across project files', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void { area(2); }',
+        'class Circle { radius: number = 1; }',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local uri = vim.uri_from_bufnr(buf)
+      local response = client:request_sync('workspace/symbol', {
+        query = '',
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'workspace/symbol request failed: ' .. vim.inspect(response))
+      local symbols = response.result
+      local names = {}
+      for _, symbol in ipairs(symbols) do
+        names[symbol.name] = symbol
+      end
+      h.ok(names.main ~= nil, 'expected main in workspace symbols: ' .. vim.inspect(symbols))
+      h.ok(names.area ~= nil, 'expected area from the imported file: ' .. vim.inspect(symbols))
+      h.ok(names.Circle ~= nil, 'expected Circle in workspace symbols: ' .. vim.inspect(symbols))
+      h.equal(names.main.location.uri, uri)
+      h.equal(names.area.location.uri, vim.uri_from_fname(dir .. '/lib/geometry.tdm'))
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
