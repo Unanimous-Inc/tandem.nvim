@@ -1328,6 +1328,10 @@ class Server {
         this.send({ id, result: this.prepareTypeHierarchy(params) });
         return;
       }
+      case 'typeHierarchy/supertypes': {
+        this.send({ id, result: this.supertypes(params) });
+        return;
+      }
       case 'textDocument/prepareCallHierarchy': {
         this.send({ id, result: this.prepareCallHierarchy(params) });
         return;
@@ -1939,6 +1943,42 @@ class Server {
     const foundAnalysis = found.uri === uri ? analysis : this.analysisFor(found.uri, cache);
     if (!foundAnalysis) return null;
     return [typeItem(found.uri, foundAnalysis, found)];
+  }
+
+  supertypes(params) {
+    const item = params && params.item;
+    if (!item || typeof item.uri !== 'string' || !item.selectionRange) return null;
+    const uri = item.uri;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const token = tokenAtPosition(analysis.tokens, item.selectionRange.start);
+    if (!token || token.type !== 'identifier') return null;
+    const cache = new Map();
+    const found = this.resolveTypeName(uri, analysis, token.text, cache);
+    if (!found) return null;
+    const foundAnalysis = found.uri === uri ? analysis : this.analysisFor(found.uri, cache);
+    if (!foundAnalysis) return null;
+
+    const names = [
+      ...typeClauseNames(foundAnalysis, found, 'extends'),
+      ...typeClauseNames(foundAnalysis, found, 'implements'),
+    ];
+    const items = [];
+    const seen = new Set();
+    for (const name of names) {
+      const parent = this.resolveTypeName(found.uri, foundAnalysis, name, cache);
+      if (!parent) continue;
+      const parentAnalysis =
+        parent.uri === found.uri ? foundAnalysis : this.analysisFor(parent.uri, cache);
+      if (!parentAnalysis) continue;
+      const entry = typeItem(parent.uri, parentAnalysis, parent);
+      const key = `${entry.uri}:${entry.name}:${entry.selectionRange.start.line}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      items.push(entry);
+    }
+    return items.length > 0 ? items : null;
   }
 
   references(params) {
