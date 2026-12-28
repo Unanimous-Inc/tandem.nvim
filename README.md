@@ -108,6 +108,7 @@ queries and starts tree-sitter itself.
 | Document highlights | `tdm-lsp` highlights the declaration and every use of the name under the cursor in the current file, marking the declaration as a write and uses as reads |
 | Completion | `tdm-lsp` completes declarations in scope, imported bindings and Tandem keywords, filtered by the prefix before the cursor |
 | Document links | `tdm-lsp` links each import source string to the imported file, resolving `.tdm` and directory-index imports |
+| Workspace symbols | `tdm-lsp` searches top-level declarations across the project's `.tdm` files, filtered by query |
 | Rename | `tdm-lsp` renames the name under the cursor and its uses: a local binding or parameter in the current file, a named import in the current file and the imported file, and an alias or default import only in the current file; `prepareRename` reports the range and placeholder |
 | Document symbols | `tdm-lsp` lists top-level functions, classes, interfaces, enums, types, externs, `let`/`const` bindings and function parameters for the outline |
 | Signature help | `tdm-lsp` shows the signature of the function being called and the active parameter, including imported and `extern` functions |
@@ -170,6 +171,12 @@ import source string becomes a link to the imported file, resolving a missing
 same statement share one link, and an import whose target cannot be found keeps
 its range and tooltip without a target. A file with no imports returns an empty
 list, and a missing file returns nothing.
+
+`tdm-lsp` also answers `workspace/symbol` with the top-level declarations of
+every `.tdm` file under the project root, filtered by a case-insensitive
+substring of the query. Each symbol carries its kind, its definition location
+and the file path relative to the root; hidden directories and `node_modules`
+are skipped, and a file without a project root returns an empty list.
 
 `tdm-lsp` also answers `textDocument/prepareRename` and
 `textDocument/rename`. Prepare returns the identifier's range and placeholder,
