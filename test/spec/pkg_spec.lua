@@ -1,0 +1,118 @@
+local h = require('test.harness')
+local helpers = require('test.helpers')
+
+local function with_config(fn)
+  local tandem = require('tandem')
+  local saved = vim.deepcopy(tandem.config)
+  local ok, err = xpcall(fn, debug.traceback)
+  tandem.config = saved
+  if not ok then
+    error(err, 0)
+  end
+end
+
+local function fake_compiler(dir, body)
+  return helpers.executable(dir .. '/tandem', body)
+end
+
+local function close_quickfix()
+  pcall(vim.cmd, 'cclose')
+end
+
+h.describe('tandem pkg', function()
+  h.it('finds the package root for a buffer', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        helpers.write(dir .. '/package.tdm', {
+          'name = "geometry"',
+          'entry = "src/main.tdm"',
+          'deps = []',
+        })
+        local path = helpers.write(dir .. '/src/app.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        h.equal(tandem.package_root(buf), dir)
+      end)
+    end)
+  end)
+
+  h.it('falls back to the buffer directory without a package.tdm', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local path = helpers.write(dir .. '/src/app.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        h.equal(tandem.package_root(buf), dir .. '/src')
+      end)
+    end)
+  end)
+
+  h.it('builds a tandem pkg command for the package directory', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler = fake_compiler(dir, '#!/bin/sh\nexit 0\n')
+        tandem.config.compiler = compiler
+        helpers.write(dir .. '/package.tdm', {
+          'name = "geometry"',
+          'entry = "src/main.tdm"',
+          'deps = []',
+        })
+        local path = helpers.write(dir .. '/src/app.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        h.equal(tandem.pkg_command(buf), { compiler, 'pkg', dir })
+      end)
+    end)
+  end)
+
+  h.it('reports a missing compiler before running pkg', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        tandem.config.compiler = dir .. '/missing-tandem'
+        local path = helpers.write(dir .. '/app.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        local ok, err = tandem.pkg(buf)
+        h.equal(ok, false)
+        h.contains(err, 'compiler')
+        h.contains(err, 'not executable')
+      end)
+    end)
+  end)
+
+  h.it('shows the load order in a scratch buffer', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler = fake_compiler(
+          dir,
+          '#!/bin/sh\nprintf "geometry\\t%s/src/main.tdm\\n" "'
+            .. dir
+            .. '"\nprintf "widget\\t%s/src/widget.tdm\\n" "'
+            .. dir
+            .. '"\nexit 0\n'
+        )
+        tandem.config.compiler = compiler
+        helpers.write(dir .. '/package.tdm', {
+          'name = "geometry"',
+          'entry = "src/main.tdm"',
+          'deps = []',
+        })
+        local path = helpers.write(dir .. '/src/app.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        local out = tandem.pkg(buf)
+        h.ok(type(out) == 'number' and vim.api.nvim_buf_is_valid(out), 'expected an output buffer, got ' .. vim.inspect(out))
+        h.equal(vim.bo[out].buftype, 'nofile')
+        h.equal(vim.bo[out].filetype, 'tandem-pkg')
+        h.equal(vim.api.nvim_buf_get_lines(out, 0, -1, false), {
+          'geometry\t' .. dir .. '/src/main.tdm',
+          'widget\t' .. dir .. '/src/widget.tdm',
+        })
+        h.contains(vim.api.nvim_buf_get_name(out), dir)
+        pcall(vim.api.nvim_buf_delete, out, { force = true })
+      end)
+    end)
+  end)
+end)
+
+h.run()
