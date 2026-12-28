@@ -2681,6 +2681,28 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+  h.it('advertises completion triggered by a dot', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', { 'fn main(): void {}' })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local advertised = helpers.wait_for(function()
+        return client.server_capabilities.completionProvider ~= nil
+      end, TIMEOUT)
+      h.ok(advertised, 'tdm-lsp did not advertise completionProvider')
+      local triggers = client.server_capabilities.completionProvider.triggerCharacters or {}
+      local has_dot = false
+      for _, trigger in ipairs(triggers) do
+        if trigger == '.' then
+          has_dot = true
+        end
+      end
+      h.ok(has_dot, 'tdm-lsp did not trigger completion on a dot: ' .. vim.inspect(triggers))
+      stop(client_id)
+    end)
+  end)
+
 end)
 
 h.run()
