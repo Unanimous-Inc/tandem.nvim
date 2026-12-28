@@ -1287,6 +1287,10 @@ class Server {
         this.send({ id, result: this.incomingCalls(params) });
         return;
       }
+      case 'callHierarchy/outgoingCalls': {
+        this.send({ id, result: this.outgoingCalls(params) });
+        return;
+      }
       case 'textDocument/references': {
         this.send({ id, result: this.references(params) });
         return;
@@ -1725,6 +1729,39 @@ class Server {
         }
         scan(fileUri, analyzeDocument(otherText));
       }
+    }
+    return groups.size > 0 ? [...groups.values()] : null;
+  }
+
+  outgoingCalls(params) {
+    const item = params && params.item;
+    if (!item || typeof item.uri !== 'string' || !item.selectionRange) return null;
+    const uri = item.uri;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const token = tokenAtPosition(analysis.tokens, item.selectionRange.start);
+    if (!token) return null;
+    const cache = new Map();
+    const found = this.resolveSymbol(uri, analysis, token, cache);
+    if (!found || found.kind !== 'function') return null;
+    const nameIndex = analysis.tokens.indexOf(token);
+    const fn = analysis.functions.find((f) => f.nameIndex === nameIndex);
+    if (!fn) return null;
+
+    const groups = new Map();
+    for (let index = fn.start; index <= fn.end; index++) {
+      if (!isCallSite(analysis.tokens, index)) continue;
+      const site = analysis.tokens[index];
+      const callee = this.resolveSymbol(uri, analysis, site, cache);
+      if (!callee) continue;
+      if (callee.kind !== 'function' && callee.kind !== 'extern') continue;
+      const calleeAnalysis = callee.uri === uri ? analysis : this.analysisFor(callee.uri, cache);
+      if (!calleeAnalysis) continue;
+      const to = callItem(callee.uri, calleeAnalysis, callee);
+      const key = callKey(to);
+      if (!groups.has(key)) groups.set(key, { to, fromRanges: [] });
+      groups.get(key).fromRanges.push(tokenRange(site));
     }
     return groups.size > 0 ? [...groups.values()] : null;
   }
