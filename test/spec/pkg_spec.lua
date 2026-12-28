@@ -187,7 +187,17 @@ h.describe('tandem pkg', function()
         local path = helpers.write(dir .. '/src/app.tdm', { 'fn main(): void {}' })
         helpers.open(path)
         vim.fn.setqflist({}, 'r')
-        vim.cmd('TandemPkg')
+        local messages = {}
+        local original = vim.notify
+        vim.notify = function(msg, level)
+          messages[#messages + 1] = { msg = msg, level = level }
+        end
+        local ok, raised = pcall(vim.cmd, 'TandemPkg')
+        vim.notify = original
+        h.ok(ok, 'TandemPkg raised: ' .. tostring(raised))
+        h.equal(#messages, 1, 'expected one error notification, got ' .. vim.inspect(messages))
+        h.contains(messages[1].msg, 'tandem pkg exited 1')
+        h.equal(messages[1].level, vim.log.levels.ERROR)
         h.equal(vim.fn.getqflist({ title = 1 }).title, 'TandemPkg')
         h.equal(#vim.fn.getqflist(), 1)
         h.ok(vim.fn.getqflist({ winid = 1 }).winid ~= 0, 'expected the quickfix window to open')
