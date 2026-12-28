@@ -3735,6 +3735,35 @@ local IMPORT_EXPORTS_LIB = {
     end)
   end)
 
+  h.it('reports a namespace import as a namespace token', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(): number { return 0; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import * as geo from "./lib/geometry.tdm";',
+        'fn main(): void {',
+        '  geo.area();',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/semanticTokens/full', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'semanticTokens request failed: ' .. vim.inspect(response))
+      local tokens = decode_semantic_tokens(response.result.data)
+      local binding = semantic_token(tokens, 0, 12)
+      h.ok(binding, 'expected the namespace binding token: ' .. vim.inspect(tokens))
+      h.equal(binding.type, 'namespace')
+      local use = semantic_token(tokens, 2, 2)
+      h.ok(use, 'expected the namespace use token: ' .. vim.inspect(tokens))
+      h.equal(use.type, 'namespace')
+      stop(client_id)
+    end)
+  end)
+
   h.it('lists the folders an import source string can reach', function()
     helpers.with_tempdir(function(dir)
       vim.env.TANDEM_BIN = fake_tandem(dir)
