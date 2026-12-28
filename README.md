@@ -122,6 +122,10 @@ queries and starts tree-sitter itself.
 | Semantic tokens | `tdm-lsp` advertises `semanticTokensProvider` and classifies identifiers as the declaration they name: functions, classes, interfaces, enums, types, parameters, variables (a `const` is `readonly`), members after a `.` as properties and namespace imports |
 | Text objects | `af`/`if` function, `ac`/`ic` class, interface or enum, `a/` comment, in visual and operator-pending mode, from `queries/tandem/textobjects.scm` |
 
+`:help tandem` is the reference for the same features: every `:Tandem`
+command, the `setup()` options, the module functions and the filetypes the
+plugin sets.
+
 `:checkhealth tandem` prints one line per requirement — filetype, parser,
 queries, formatter, language server, compiler — and every failing line names
 the fix. It reports a parser file that exists but fails to load separately from
