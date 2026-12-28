@@ -3251,6 +3251,163 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+  h.it('shows the member under a dot in hover', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'class Vec {',
+        '  x: number;',
+        '  add(o: Vec): Vec { return this; }',
+        '}',
+        'fn main(): void {',
+        '  const v: Vec = new Vec();',
+        '  println(v.add(v));',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/hover', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 6, character = 12 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'hover request failed: ' .. vim.inspect(response))
+      local value = response.result and response.result.contents and response.result.contents.value or ''
+      h.contains(value, 'add(o: Vec): Vec')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('jumps to the member of a value type', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'class Vec {',
+        '  x: number;',
+        '  add(o: Vec): Vec { return this; }',
+        '}',
+        'fn main(): void {',
+        '  const v: Vec = new Vec();',
+        '  println(v.add(v));',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/definition', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 6, character = 12 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'definition request failed: ' .. vim.inspect(response))
+      local location = response.result
+      h.ok(location ~= nil, 'expected the member definition')
+      h.equal(location.uri, vim.uri_from_bufnr(buf))
+      h.equal(location.range.start.line, 2)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('jumps to a member of a type in an imported file', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export class Circle {',
+        '  radius: number;',
+        '  area(): number { return 0; }',
+        '}',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { Circle } from "./lib/geometry.tdm";',
+        'fn main(): void {',
+        '  const c: Circle = new Circle();',
+        '  println(c.area());',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/definition', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 3, character = 12 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'definition request failed: ' .. vim.inspect(response))
+      local location = response.result
+      h.ok(location ~= nil, 'expected the member definition')
+      h.equal(location.uri, vim.uri_from_fname(dir .. '/lib/geometry.tdm'))
+      h.equal(location.range.start.line, 2)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('returns nil for a member the type does not declare', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'class Vec {',
+        '  x: number;',
+        '}',
+        'fn main(): void {',
+        '  const v: Vec = new Vec();',
+        '  println(v.missing);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/definition', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 5, character = 12 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'definition request failed: ' .. vim.inspect(response))
+      h.equal(response.result, nil)
+      stop(client_id)
+    end)
+  end)
+  h.it('names the source file for a member of an imported type in hover', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export class Circle {',
+        '  radius: number;',
+        '  area(): number { return 0; }',
+        '}',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { Circle } from "./lib/geometry.tdm";',
+        'fn main(): void {',
+        '  const c: Circle = new Circle();',
+        '  println(c.area());',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/hover', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 3, character = 12 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'hover request failed: ' .. vim.inspect(response))
+      local value = response.result and response.result.contents and response.result.contents.value or ''
+      h.contains(value, 'area(): number')
+      h.contains(value, './lib/geometry.tdm')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('shows no member in hover when the receiver has no type', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void {',
+        '  println(missing.thing);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/hover', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 1, character = 18 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'hover request failed: ' .. vim.inspect(response))
+      h.equal(response.result, nil)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()

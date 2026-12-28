@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `tdm-lsp` resolves a member after a `.` for hover and definition: the
+  receiver's type is read from its annotation, and the member the type declares
+  is found in the current file or in the file that type is imported from. The
+  hover shows the member's declaration and the imported file, and a member the
+  type does not declare returns nothing.
 - `tdm-lsp` refreshes every open document's diagnostics when a `.tdm` file
   changes on disk: on `initialize` it records whether the client accepts
   dynamic file watchers, asks such a client to watch `**/*.tdm`
