@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `tdm-lsp` advertises `workspaceSymbolProvider` and answers `workspace/symbol`
+  with every top-level declaration in the workspace's `.tdm` files: a name,
+  its symbol kind and its location. The query filters the names
+  case-insensitively, an open buffer's text wins over the file on disk, a
+  declaration inside a function is left out, and the walk skips
+  `node_modules`, `.git`, `target`, `dist`, `.venv` and `vendor`.
+  `scripts/probe.lua` reports `workspaceSymbolProvider`.
 - `:TandemIr [args...]` and `:TandemAsm [args...]` run `tandem ir` and
   `tandem asm` on the current saved buffer, passing arguments before the file,
   and show the output in a scratch buffer with `filetype=tandem-ir` or

@@ -57,6 +57,30 @@ function filePath(uri) {
   }
 }
 
+// Directories a workspace symbol walk does not enter.
+const SKIP_DIRECTORIES = new Set(['node_modules', '.git', 'target', 'dist', '.venv', 'vendor']);
+const MAX_WORKSPACE_FILES = 2000;
+
+function collectTandemFiles(directory, files) {
+  let entries;
+  try {
+    entries = fs.readdirSync(directory, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  entries.sort((a, b) => a.name.localeCompare(b.name));
+  for (const entry of entries) {
+    if (files.length >= MAX_WORKSPACE_FILES) return;
+    const full = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      if (SKIP_DIRECTORIES.has(entry.name)) continue;
+      collectTandemFiles(full, files);
+    } else if (entry.isFile() && entry.name.endsWith('.tdm')) {
+      files.push(full);
+    }
+  }
+}
+
 function isExecutableFile(file) {
   try {
     if (!fs.statSync(file).isFile()) return false;
@@ -863,6 +887,7 @@ class Server {
   constructor() {
     this.documents = new Map(); // uri -> { text, version }
     this.diagnostics = new Map(); // uri -> diagnostics from the last publish
+    this.roots = []; // workspace folder uris from initialize
     this.buffer = Buffer.alloc(0);
     this.shutdownRequested = false;
   }
@@ -921,6 +946,15 @@ class Server {
     const { id, method, params } = message;
     switch (method) {
       case 'initialize':
+        this.roots = [];
+        if (params && typeof params.rootUri === 'string') this.roots.push(params.rootUri);
+        if (params && Array.isArray(params.workspaceFolders)) {
+          for (const folder of params.workspaceFolders) {
+            if (folder && typeof folder.uri === 'string' && !this.roots.includes(folder.uri)) {
+              this.roots.push(folder.uri);
+            }
+          }
+        }
         this.send({
           id,
           result: {
@@ -939,6 +973,7 @@ class Server {
               documentSymbolProvider: true,
               signatureHelpProvider: { triggerCharacters: ['(', ','] },
               inlayHintProvider: true,
+              workspaceSymbolProvider: true,
             },
           },
         });
@@ -1021,6 +1056,10 @@ class Server {
       }
       case 'textDocument/documentSymbol': {
         this.send({ id, result: this.documentSymbols(params) });
+        return;
+      }
+      case 'workspace/symbol': {
+        this.send({ id, result: this.workspaceSymbols(params) });
         return;
       }
       case 'textDocument/signatureHelp': {
@@ -1518,6 +1557,42 @@ class Server {
         }
       }
       symbols.push(symbol);
+    }
+    return symbols;
+  }
+
+  // Project-wide symbol search: every top-level declaration in every .tdm file
+  // under the workspace roots, filtered by the query. Open buffers win over the
+  // text on disk, so an unsaved declaration is searchable too.
+  workspaceSymbols(params) {
+    const query = params && typeof params.query === 'string' ? params.query : '';
+    const needle = query.toLowerCase();
+    const files = [];
+    for (const root of this.roots) {
+      const directory = filePath(root);
+      if (directory) collectTandemFiles(directory, files);
+    }
+    const uris = files.map((file) => pathToFileURL(file).href);
+    for (const uri of this.documents.keys()) {
+      if (!uris.includes(uri)) uris.push(uri);
+    }
+    const symbols = [];
+    for (const uri of uris) {
+      const text = this.documentText(uri);
+      if (text === null) continue;
+      const analysis = analyzeDocument(text);
+      for (const declaration of analysis.declarations) {
+        if (declaration.scope !== null) continue;
+        if (needle && !declaration.name.toLowerCase().includes(needle)) continue;
+        symbols.push({
+          name: declaration.name,
+          kind: SYMBOL_KINDS[declaration.kind] || 13,
+          location: {
+            uri,
+            range: declarationRange(text, analysis.starts, analysis, declaration),
+          },
+        });
+      }
     }
     return symbols;
   }

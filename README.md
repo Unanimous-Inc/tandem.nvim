@@ -110,6 +110,7 @@ queries and starts tree-sitter itself.
 | Document links | `tdm-lsp` links each import source string to the imported file, resolving `.tdm` and directory-index imports |
 | Rename | `tdm-lsp` renames the name under the cursor and its uses: a local binding or parameter in the current file, a named import in the current file and the imported file, and an alias or default import only in the current file; `prepareRename` reports the range and placeholder |
 | Document symbols | `tdm-lsp` lists top-level functions, classes, interfaces, enums, types, externs, `let`/`const` bindings and function parameters for the outline |
+| Workspace symbols | `tdm-lsp` lists every top-level declaration in the workspace's `.tdm` files, filtered by the query, for `vim.lsp.buf.workspace_symbol()` |
 | Signature help | `tdm-lsp` shows the signature of the function being called and the active parameter, including imported and `extern` functions |
 | Inlay hints | `tdm-lsp` shows parameter names at call sites, skipping arguments that already use the parameter name |
 
@@ -192,6 +193,15 @@ argument that is already an identifier with the parameter's name. Hints work
 for local, imported and `extern` functions, follow nested calls, and are
 filtered to the requested range. Enable them with
 `vim.lsp.inlay_hint.enable()` on Neovim 0.10 or newer.
+
+`tdm-lsp` also answers `workspace/symbol`: it lists every top-level
+declaration in every `.tdm` file under the workspace root — functions,
+`extern` functions, classes, interfaces, enums, types and `let`/`const`
+bindings — as a name, its symbol kind and its location. The query filters
+the names case-insensitively and an empty query lists them all. The walk
+skips `node_modules`, `.git`, `target`, `dist`, `.venv` and `vendor`, an
+open buffer's text wins over the file on disk, and a declaration inside a
+function is not a workspace symbol. Run `vim.lsp.buf.workspace_symbol()`.
 
 `:TandemInfo` prints one line for the current buffer: `filetype`, `language`,
 `parser` (`active` or `missing`), `lsp` (`running`, `not started`, `off` or

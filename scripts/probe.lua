@@ -155,6 +155,7 @@ else
       'documentLinkProvider',
       'renameProvider',
       'documentSymbolProvider',
+      'workspaceSymbolProvider',
       'signatureHelpProvider',
       'inlayHintProvider',
       'codeActionProvider',
