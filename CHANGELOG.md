@@ -20,7 +20,6 @@
   the running session and `:TandemReplStop` ends it. `tandem.repl_start`,
   `tandem.repl_send`, `tandem.repl_stop`, `tandem.repl_command` and
   `tandem.repl_buf` expose the same session.
-
 - `tdm-lsp` completes the path inside an import source string: the `.tdm`
   files and folders of the directory the string names, relative to the
   importing file (folders first, each replacing the string's text), filtered by
