@@ -1023,7 +1023,7 @@ class Server {
               definitionProvider: true,
               referencesProvider: true,
               documentHighlightProvider: true,
-              completionProvider: true,
+              completionProvider: { triggerCharacters: ['.'] },
               documentLinkProvider: { resolveProvider: false },
               renameProvider: { prepareProvider: true },
               documentSymbolProvider: true,
