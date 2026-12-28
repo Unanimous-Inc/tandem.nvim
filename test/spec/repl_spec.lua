@@ -273,6 +273,28 @@ h.describe('tandem repl', function()
       end)
     end)
   end)
+
+  h.it('notifies when :TandemRepl has no compiler', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        tandem.config.compiler = dir .. '/missing-tandem'
+        helpers.open(package_dir(dir))
+        local messages = {}
+        local original = vim.notify
+        vim.notify = function(msg, level)
+          messages[#messages + 1] = { msg = msg, level = level }
+        end
+        local ok, raised = pcall(vim.cmd, 'TandemRepl')
+        vim.notify = original
+        h.ok(ok, 'TandemRepl raised: ' .. tostring(raised))
+        h.equal(#messages, 1, 'expected one error notification, got ' .. vim.inspect(messages))
+        h.contains(messages[1].msg, 'not executable')
+        h.equal(tandem.repl_buf(), nil)
+      end)
+    end)
+  end)
+
 end)
 
 h.run()
