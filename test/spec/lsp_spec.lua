@@ -3304,6 +3304,37 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('jumps to a member of a type in an imported file', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export class Circle {',
+        '  radius: number;',
+        '  area(): number { return 0; }',
+        '}',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { Circle } from "./lib/geometry.tdm";',
+        'fn main(): void {',
+        '  const c: Circle = new Circle();',
+        '  println(c.area());',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/definition', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 3, character = 12 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'definition request failed: ' .. vim.inspect(response))
+      local location = response.result
+      h.ok(location ~= nil, 'expected the member definition')
+      h.equal(location.uri, vim.uri_from_fname(dir .. '/lib/geometry.tdm'))
+      h.equal(location.range.start.line, 2)
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
