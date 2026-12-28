@@ -3709,6 +3709,32 @@ local IMPORT_EXPORTS_LIB = {
     end)
   end)
 
+  h.it('reports a const declaration as a readonly variable', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'const PI: number = 3.14;',
+        'println(PI);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/semanticTokens/full', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'semanticTokens request failed: ' .. vim.inspect(response))
+      local tokens = decode_semantic_tokens(response.result.data)
+      local declaration = semantic_token(tokens, 0, 6)
+      h.ok(declaration, 'expected the const declaration token: ' .. vim.inspect(tokens))
+      h.equal(declaration.type, 'variable')
+      h.equal(declaration.modifiers, 3)
+      local use = semantic_token(tokens, 1, 8)
+      h.ok(use, 'expected the const use token: ' .. vim.inspect(tokens))
+      h.equal(use.type, 'variable')
+      h.equal(use.modifiers, 0)
+      stop(client_id)
+    end)
+  end)
+
   h.it('lists the folders an import source string can reach', function()
     helpers.with_tempdir(function(dir)
       vim.env.TANDEM_BIN = fake_tandem(dir)
