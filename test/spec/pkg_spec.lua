@@ -216,6 +216,32 @@ h.describe('tandem pkg', function()
       end)
     end)
   end)
+
+  h.it('reports a package error without a line number', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler = fake_compiler(
+          dir,
+          '#!/bin/sh\nprintf "%s/package.tdm: entry \'src/main.tdm\' does not exist\\n" "' .. dir .. '" >&2\nexit 1\n'
+        )
+        tandem.config.compiler = compiler
+        helpers.write(dir .. '/package.tdm', { 'name = "geometry"', 'entry = "src/main.tdm"', 'deps = []' })
+        local path = helpers.write(dir .. '/src/app.tdm', { 'fn main(): void {}' })
+        local buf = helpers.open(path)
+        vim.fn.setqflist({}, 'r')
+        local ok, err = tandem.pkg(buf)
+        h.equal(ok, false)
+        h.contains(err, 'does not exist')
+        local items = vim.fn.getqflist()
+        h.equal(#items, 1, 'expected one quickfix item, got ' .. vim.inspect(items))
+        h.equal(items[1].lnum, 0)
+        h.contains(items[1].text, 'does not exist')
+        h.equal(items[1].type, 'E')
+        close_quickfix()
+      end)
+    end)
+  end)
 end)
 
 h.run()
