@@ -3437,6 +3437,34 @@ h.describe('tdm-lsp', function()
     end)
   end)
 
+  h.it('lists the .tdm files in the directory an import names', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', { 'export class Circle {}' })
+      helpers.write(dir .. '/lib/colors.tdm', { 'export const RED: number = 1;' })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { Circle } from "./lib/',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 30 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local items = response.result.items
+      h.equal(#items, 2, 'expected the two modules, got ' .. vim.inspect(items))
+      h.equal(items[1].label, './lib/colors.tdm')
+      h.equal(items[1].kind, 17)
+      h.equal(items[1].detail, 'tandem module')
+      h.equal(items[1].textEdit.newText, './lib/colors.tdm')
+      h.equal(items[2].label, './lib/geometry.tdm')
+      h.equal(items[2].textEdit.newText, './lib/geometry.tdm')
+      stop(client_id)
+    end)
+  end)
+
 end)
 
 
