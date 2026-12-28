@@ -34,6 +34,22 @@ while test $i -le (count $argv)
     set i (math $i + 1)
 end
 
+# The query files are a copy of tandem-treesitter's. A grammar that moves ahead
+# of the copy breaks highlighting without failing any other check here, so the
+# suite refuses to run while they differ.
+set -l query_grammar
+if set -q TANDEM_TREESITTER
+    set query_grammar $TANDEM_TREESITTER
+else if test -d $root/../tandem-treesitter
+    set query_grammar (realpath $root/../tandem-treesitter)
+end
+if test -n "$query_grammar"; and test -d $query_grammar/queries
+    if not fish $root/scripts/sync-queries.fish --check --treesitter $query_grammar >/dev/null
+        echo "test: the query copies differ from $query_grammar; run scripts/sync-queries.fish" >&2
+        exit 1
+    end
+end
+
 if not test -f $root/parser/tandem.so
     set -l treesitter
     if set -q TANDEM_TREESITTER
@@ -49,9 +65,15 @@ if not test -f $root/parser/tandem.so
         end
     end
     if test -n "$treesitter"; and test -f $treesitter/src/parser.c; and test -n "$cc"
+        # The grammar carries an external scanner (src/scanner.c); a build
+        # without it links but fails to load, which reads as no parser at all.
+        set -l sources $treesitter/src/parser.c
+        if test -f $treesitter/src/scanner.c
+            set sources $sources $treesitter/src/scanner.c
+        end
         echo "building parser/tandem.so from $treesitter"
         mkdir -p $root/parser
-        $cc -O2 -fPIC -shared -I $treesitter/src $treesitter/src/parser.c -o $root/parser/tandem.so
+        $cc -O2 -fPIC -shared -I $treesitter/src $sources -o $root/parser/tandem.so
         if test $status -ne 0
             echo "test: parser build failed with $cc" >&2
             exit 2

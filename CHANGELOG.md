@@ -8,6 +8,23 @@
   `tandem-asm`. A non-zero exit reports the compiler output, and an unsaved or
   unnamed buffer or a missing/non-executable compiler is reported before the
   compiler runs.
+- `scripts/install.fish` and `scripts/test.fish` compile the grammar's external
+  scanner (`src/scanner.c`) beside `src/parser.c`. Since tandem-treesitter
+  gained a scanner, a parser built without it linked and then failed to load
+  (`undefined symbol: tree_sitter_tandem_external_scanner_create`), which
+  Neovim reports as no parser at all. Grammars with no scanner build as before.
+- the query copies move to tandem-treesitter `38c8571`: `this` is an identifier
+  in the current grammar and no longer a node, so the old `highlights.scm`
+  raised `Invalid node type "this"` at every `.tdm` open, and the `abstract`
+  and `switch_default`/`export_statement` `default` handling and the corrected
+  `call_expression` patterns come with it.
+- `scripts/test.fish` runs `scripts/sync-queries.fish --check` against the
+  grammar checkout it would build from and exits 1 when the copies differ, so
+  the drift that broke highlighting cannot come back quietly.
+- tests for both: the install spec records the compiler's arguments and
+  asserts the scanner is passed only when the grammar has one, and the scripts
+  spec covers the suite's scanner build and the drift guard refusing a stale
+  copy.
 - `:TandemBuild [args...]` compiles the current saved `.tdm` file with
   `tandem build [args] <file>`, passing compiler options before the file,
   streaming stdout and stderr into the quickfix list, parsing
