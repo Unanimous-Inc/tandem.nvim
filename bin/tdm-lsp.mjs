@@ -800,6 +800,25 @@ function signatureParameters(signature) {
   return parameters;
 }
 
+// The type a declaration names: its own name for a type declaration, the
+// annotation on a `let`/`const` or parameter, or the `new Type(...)` it is
+// built with. `null` when the declaration names no type.
+function declaredTypeName(declaration) {
+  if (!declaration) return null;
+  if (
+    declaration.kind === 'class' ||
+    declaration.kind === 'interface' ||
+    declaration.kind === 'enum'
+  ) {
+    return declaration.name;
+  }
+  if (typeof declaration.signature !== 'string') return null;
+  const annotated = /:\s*([A-Za-z_$][A-Za-z0-9_$.]*)/.exec(declaration.signature);
+  if (annotated) return annotated[1];
+  const constructed = /new\s+([A-Za-z_$][A-Za-z0-9_$.]*)/.exec(declaration.signature);
+  return constructed ? constructed[1] : null;
+}
+
 // The fields, methods and enum members declared in a type's body.
 function typeMembers(analysis, name) {
   const declaration = analysis.declarations.find(
@@ -1458,25 +1477,9 @@ class Server {
     if (!receiverToken || receiverToken.type !== 'identifier') return null;
     const found = this.resolveSymbol(uri, analysis, receiverToken, cache);
     if (!found) return null;
-    let typeName = null;
-    if (
-      found.kind === 'class' ||
-      found.kind === 'interface' ||
-      found.kind === 'enum'
-    ) {
-      typeName = found.name;
-    } else if (typeof found.signature === 'string') {
-      const annotated = /:\s*([A-Za-z_$][A-Za-z0-9_$.]*)/.exec(found.signature);
-      if (annotated) typeName = annotated[1];
-      else {
-        const constructed = /new\s+([A-Za-z_$][A-Za-z0-9_$.]*)/.exec(
-          found.signature
-        );
-        if (constructed) typeName = constructed[1];
-      }
-    }
-    if (!typeName) return null;
-    typeName = typeName.split('.').pop();
+    const declared = declaredTypeName(found);
+    if (!declared) return null;
+    const typeName = declared.split('.').pop();
     const prefix = match[2] || '';
     let members = typeMembers(analysis, typeName);
     if (!members) {
