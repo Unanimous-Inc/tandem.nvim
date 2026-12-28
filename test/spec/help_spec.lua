@@ -56,6 +56,17 @@ h.describe('tandem help', function()
       h.contains(line, '*:TandemBuild*')
     end)
   end)
+
+  h.it('gives every :Tandem command a help tag', function()
+    local text = doc_text()
+    local missing = {}
+    for _, name in ipairs(tandem_commands()) do
+      if not text:find('*:' .. name .. '*', 1, true) then
+        missing[#missing + 1] = name
+      end
+    end
+    h.equal(missing, {}, 'commands without a help tag: ' .. table.concat(missing, ', '))
+  end)
 end)
 
 h.run()
