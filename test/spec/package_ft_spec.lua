@@ -55,6 +55,13 @@ h.describe('package.tdm filetype', function()
       h.equal(vim.bo[buf].filetype, 'tdm')
     end)
   end)
+
+  h.it('leaves the manifest buffer with no formatexpr', function()
+    helpers.with_tempdir(function(dir)
+      local buf = helpers.open(manifest(dir))
+      h.equal(vim.bo[buf].formatexpr, '')
+    end)
+  end)
 end)
 
 h.run()
