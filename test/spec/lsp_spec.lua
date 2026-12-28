@@ -2710,6 +2710,35 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('scans nested directories and ignores non-tandem files', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/src/deep/util.tdm', {
+        'export fn helper(): void {}',
+      })
+      helpers.write(dir .. '/notes.txt', {
+        'fn notTandem(): void {}',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void {}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('workspace/symbol', {
+        query = '',
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'workspace/symbol request failed: ' .. vim.inspect(response))
+      local names = {}
+      for _, symbol in ipairs(response.result) do
+        names[symbol.name] = symbol
+      end
+      h.ok(names.helper ~= nil, 'expected helper from a nested directory')
+      h.equal(names.helper.containerName, 'src/deep/util.tdm')
+      h.equal(names.notTandem, nil, 'expected the text file to be ignored')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
