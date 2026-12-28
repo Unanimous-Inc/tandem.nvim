@@ -3251,6 +3251,31 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+  h.it('shows the member under a dot in hover', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'class Vec {',
+        '  x: number;',
+        '  add(o: Vec): Vec { return this; }',
+        '}',
+        'fn main(): void {',
+        '  const v: Vec = new Vec();',
+        '  println(v.add(v));',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/hover', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 6, character = 12 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'hover request failed: ' .. vim.inspect(response))
+      local value = response.result and response.result.contents and response.result.contents.value or ''
+      h.contains(value, 'add(o: Vec): Vec')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
