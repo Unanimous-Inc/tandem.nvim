@@ -3330,6 +3330,48 @@ h.describe('tdm-lsp call hierarchy', function()
       stop(client_id)
     end)
   end)
+
+  h.it('lists the calls a function makes, imported ones included', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib.tdm', {
+        'export fn twice(x: number): number {',
+        '  return x * 2;',
+        '}',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import { twice } from "./lib.tdm";',
+        '',
+        'fn helper(x: number): number {',
+        '  return x + 1;',
+        '}',
+        '',
+        'fn main(): void {',
+        '  const a = helper(1);',
+        '  const b = twice(a);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local prepared = client:request_sync('textDocument/prepareCallHierarchy', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 6, character = 4 },
+      }, TIMEOUT, buf)
+      local items = prepared.result
+      h.ok(items ~= nil and #items == 1, 'expected the main item, got ' .. vim.inspect(items))
+      local outgoing = client:request_sync('callHierarchy/outgoingCalls', {
+        item = items[1],
+      }, TIMEOUT, buf)
+      h.ok(outgoing ~= nil and outgoing.err == nil, 'outgoing failed: ' .. vim.inspect(outgoing))
+      local names = {}
+      for _, call in ipairs(outgoing.result or {}) do
+        names[#names + 1] = call.to.name
+      end
+      table.sort(names)
+      h.equal(vim.inspect(names), vim.inspect({ 'helper', 'twice' }))
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
