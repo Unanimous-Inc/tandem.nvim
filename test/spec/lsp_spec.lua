@@ -3210,6 +3210,47 @@ h.describe('tdm-lsp', function()
     local _, requests = output:gsub('"id":1', '')
     h.equal(requests, 2, 'the server answered the client response: ' .. output)
   end)
+  h.it('refreshes every open document when a watched file changes', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = helpers.executable(
+        dir .. '/fake-tandem',
+        table.concat({
+          '#!/bin/sh',
+          'cmd="$1"',
+          'file="$2"',
+          'case "$cmd" in',
+          '  check)',
+          '    if grep -q BROKEN "$file"; then',
+          '      printf "%s:1:1: Type error: broken\\n" "$file" >&2',
+          '      exit 1',
+          '    fi',
+          '    exit 0',
+          '    ;;',
+          '  lint) exit 0 ;;',
+          '  fmt) exit 0 ;;',
+          'esac',
+          'exit 0',
+        }, '\n') .. '\n'
+      )
+      local first = helpers.write(dir .. '/one.tdm', { 'fn one(): void {}' })
+      local second = helpers.write(dir .. '/two.tdm', { 'fn two(): void {}' })
+      local buf1, client_id = start(dir, first)
+      local buf2 = helpers.open(second)
+      vim.lsp.buf_attach_client(buf2, client_id)
+      h.equal(#vim.diagnostic.get(buf1), 0, 'expected no diagnostics before the change')
+      h.equal(#vim.diagnostic.get(buf2), 0, 'expected no diagnostics before the change')
+      helpers.write(dir .. '/one.tdm', { 'BROKEN' })
+      helpers.write(dir .. '/two.tdm', { 'BROKEN' })
+      vim.lsp.buf_notify(buf1, 'workspace/didChangeWatchedFiles', {
+        changes = { { uri = vim.uri_from_bufnr(buf1), type = 2 } },
+      })
+      local arrived = helpers.wait_for(function()
+        return #vim.diagnostic.get(buf1) > 0 and #vim.diagnostic.get(buf2) > 0
+      end, TIMEOUT)
+      h.ok(arrived, 'both open documents should refresh after a watched file change')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
