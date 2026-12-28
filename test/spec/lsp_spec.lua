@@ -3764,6 +3764,26 @@ local IMPORT_EXPORTS_LIB = {
     end)
   end)
 
+  h.it('reports no token for a name it cannot resolve', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void {',
+        '  println(missing);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/semanticTokens/full', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'semanticTokens request failed: ' .. vim.inspect(response))
+      local tokens = decode_semantic_tokens(response.result.data)
+      h.equal(semantic_token(tokens, 1, 10), nil, 'expected no token for missing: ' .. vim.inspect(tokens))
+      stop(client_id)
+    end)
+  end)
+
   h.it('lists the folders an import source string can reach', function()
     helpers.with_tempdir(function(dir)
       vim.env.TANDEM_BIN = fake_tandem(dir)
