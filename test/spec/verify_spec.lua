@@ -21,6 +21,7 @@ h.describe('scripts/verify.fish', function()
       h.contains(result.stdout, 'query highlights: loaded')
       h.contains(result.stdout, 'query folds:    loaded')
       h.contains(result.stdout, 'query injections: loaded')
+      h.contains(result.stdout, 'query textobjects: loaded')
     end)
   end)
 

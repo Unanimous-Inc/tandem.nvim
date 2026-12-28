@@ -94,7 +94,7 @@ if parser then
     line('root node:     %s (%d named children)', root:type(), root:named_child_count())
     line('has error:     %s', tostring(root:has_error()))
   end
-  for _, name in ipairs({ 'highlights', 'folds', 'injections' }) do
+  for _, name in ipairs({ 'highlights', 'folds', 'injections', 'textobjects' }) do
     local query, err = safe(function()
       return vim.treesitter.query.get('tandem', name)
     end)
