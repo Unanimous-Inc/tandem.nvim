@@ -427,7 +427,7 @@ function M.asm_command(buf, args)
   return compiler_output_command('asm', buf, args)
 end
 
-local function show_output(kind, file, lines)
+local function show_scratch(kind, name, lines)
   vim.cmd('botright new')
   local buf = vim.api.nvim_get_current_buf()
   vim.bo[buf].buftype = 'nofile'
@@ -437,7 +437,7 @@ local function show_output(kind, file, lines)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].modifiable = false
   vim.bo[buf].filetype = 'tandem-' .. kind
-  vim.api.nvim_buf_set_name(buf, 'tandem-' .. kind .. '://' .. vim.fn.fnamemodify(file, ':t'))
+  vim.api.nvim_buf_set_name(buf, name)
   vim.api.nvim_win_set_cursor(0, { 1, 0 })
   return buf
 end
@@ -459,7 +459,11 @@ local function run_output(kind, buf, args)
   if #output == 0 then
     return false, 'tandem: ' .. kind .. ' produced no output'
   end
-  return show_output(kind, command[#command], output)
+  return show_scratch(
+    kind,
+    'tandem-' .. kind .. '://' .. vim.fn.fnamemodify(command[#command], ':t'),
+    output
+  )
 end
 
 function M.ir(buf, args)
@@ -468,6 +472,75 @@ end
 
 function M.asm(buf, args)
   return run_output('asm', buf, args)
+end
+
+-- The package directory for a buffer: the nearest ancestor holding a
+-- package.tdm, else the buffer's own directory.
+function M.package_root(buf)
+  buf = (buf == nil or buf == 0) and vim.api.nvim_get_current_buf() or buf
+  local root = compat.fs_root(buf, { 'package.tdm' })
+  if root then
+    return root
+  end
+  local name = vim.api.nvim_buf_get_name(buf)
+  if name == '' then
+    return nil
+  end
+  return vim.fs.dirname(name)
+end
+
+function M.pkg_command(buf, args)
+  local compiler, compiler_err = compiler_or_error()
+  if not compiler then
+    return nil, compiler_err
+  end
+  local dir = M.package_root(buf)
+  if not dir then
+    return nil, 'tandem: no package directory for this buffer'
+  end
+  local command = { compiler, 'pkg' }
+  for _, arg in ipairs(args or {}) do
+    command[#command + 1] = arg
+  end
+  command[#command + 1] = dir
+  return command, dir
+end
+
+local function pkg_errors(lines)
+  local items = {}
+  for _, line in ipairs(lines or {}) do
+    local file, lnum, text = line:match('^(.+):(%d+): (.*)$')
+    if file then
+      items[#items + 1] = { filename = file, lnum = tonumber(lnum), text = text, type = 'E' }
+    else
+      local path_only, rest = line:match('^([^:]+%.tdm): (.*)$')
+      if path_only then
+        items[#items + 1] = { filename = path_only, text = rest, type = 'E' }
+      elseif line ~= '' then
+        items[#items + 1] = { text = line, type = 'E' }
+      end
+    end
+  end
+  return items
+end
+
+function M.pkg(buf, args)
+  local command, dir = M.pkg_command(buf, args)
+  if not command then
+    return false, dir
+  end
+  local shell = { 'sh', '-c', 'exec "$@" 2>&1', 'sh' }
+  for _, part in ipairs(command) do
+    shell[#shell + 1] = part
+  end
+  local output = vim.fn.systemlist(shell)
+  local code = vim.v.shell_error
+  if code ~= 0 then
+    vim.fn.setqflist({}, ' ', { title = 'TandemPkg', items = pkg_errors(output) })
+    local detail = table.concat(output, '\n')
+    return false, 'tandem pkg exited ' .. code .. (detail ~= '' and (': ' .. detail) or '')
+  end
+  return show_scratch('pkg', 'tandem-pkg://' .. dir, output)
 end
 
 local function diagnostic_command(kind, buf, args)
