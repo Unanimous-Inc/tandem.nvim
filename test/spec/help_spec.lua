@@ -103,6 +103,21 @@ h.describe('tandem help', function()
     table.sort(missing)
     h.equal(missing, {}, 'options not in the help file: ' .. table.concat(missing, ', '))
   end)
+
+  h.it('tags the setup function and the REPL session', function()
+    local text = doc_text()
+    for _, tag in ipairs({
+      '*tandem*',
+      '*tandem.nvim*',
+      '*tandem.setup()*',
+      '*tandem-options*',
+      '*:TandemRepl*',
+      '*:TandemReplSend*',
+      '*:TandemReplStop*',
+    }) do
+      h.ok(text:find(tag, 1, true), 'missing tag ' .. tag)
+    end
+  end)
 end)
 
 h.run()
