@@ -90,6 +90,26 @@ h.describe('package.tdm filetype', function()
       h.equal(vim.fn.hlexists('tandemPackageKey'), 1)
     end)
   end)
+
+  h.it('runs :TandemPkg from a manifest buffer', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local log = dir .. '/args.log'
+        local compiler = helpers.executable(
+          dir .. '/tandem',
+          '#!/bin/sh\nprintf "%s\\n" "$@" > "' .. log .. '"\nprintf "units\\t' .. dir .. '/main.tdm\\n"\nexit 0\n'
+        )
+        tandem.config.compiler = compiler
+        local buf = helpers.open(manifest(dir))
+        local out = tandem.pkg(buf)
+        h.ok(type(out) == 'number', 'expected an output buffer, got ' .. vim.inspect(out))
+        h.equal(vim.fn.readfile(log), { 'pkg', dir })
+        pcall(vim.api.nvim_buf_delete, out, { force = true })
+      end)
+    end)
+  end)
+
 end)
 
 h.run()
