@@ -1115,6 +1115,7 @@ class Server {
 
   handle(message) {
     const { id, method, params } = message;
+    if (typeof method !== 'string') return;
     switch (method) {
       case 'initialize':
         this.roots = [];
@@ -1188,6 +1189,10 @@ class Server {
       case 'textDocument/didSave':
         this.publish(params.textDocument.uri);
         return;
+      case 'workspace/didChangeWatchedFiles': {
+        for (const uri of this.documents.keys()) this.publish(uri);
+        return;
+      }
       case 'textDocument/didClose':
         this.documents.delete(params.textDocument.uri);
         this.notify('textDocument/publishDiagnostics', {
