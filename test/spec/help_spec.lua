@@ -1,0 +1,51 @@
+local h = require('test.harness')
+local helpers = require('test.helpers')
+
+local root = vim.g.tandem_test_root
+
+local function doc_text()
+  return helpers.read(root .. '/doc/tandem.txt')
+end
+
+-- A runtime directory holding a copy of doc/tandem.txt with its tags file, so
+-- :help and :helptags see the plugin's documentation without writing tags into
+-- the repository.
+local function with_help(fn)
+  local dir = helpers.tempdir()
+  vim.fn.mkdir(dir .. '/doc', 'p')
+  helpers.write(dir .. '/doc/tandem.txt', doc_text())
+  vim.cmd('helptags ' .. vim.fn.fnameescape(dir .. '/doc'))
+  local saved = vim.opt.runtimepath:get()
+  vim.opt.runtimepath:prepend(dir)
+  local ok, err = xpcall(fn, debug.traceback)
+  vim.opt.runtimepath = saved
+  pcall(vim.cmd, 'helpclose')
+  helpers.cleanup_buffers()
+  vim.fn.delete(dir, 'rf')
+  if not ok then
+    error(err, 0)
+  end
+end
+
+local function tandem_commands()
+  local names = {}
+  for name in pairs(vim.api.nvim_get_commands({})) do
+    if name:match('^Tandem') then
+      names[#names + 1] = name
+    end
+  end
+  table.sort(names)
+  return names
+end
+
+h.describe('tandem help', function()
+  h.it('opens the plugin help with :help tandem', function()
+    with_help(function()
+      vim.cmd('help tandem')
+      local buf = vim.api.nvim_get_current_buf()
+      h.contains(vim.api.nvim_buf_get_name(buf), 'doc/tandem.txt')
+    end)
+  end)
+end)
+
+h.run()
