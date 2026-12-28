@@ -2175,6 +2175,65 @@ class Server {
     return items;
   }
 
+  // Completions inside an import source string: the `.tdm` files and folders
+  // under the directory the string names.
+  importPathCompletions(uri, analysis, position) {
+    const tokens = analysis.tokens;
+    const token = tokens.find(
+      (t) =>
+        t.type === 'string' &&
+        t.line === position.line &&
+        position.character >= t.character &&
+        position.character <= t.endCharacter
+    );
+    if (!token) return null;
+    const prev = tokens[tokens.indexOf(token) - 1];
+    if (!prev || prev.type !== 'identifier' || prev.text !== 'from') return null;
+    const file = filePath(uri);
+    if (!file) return null;
+    const typedLength = Math.max(position.character - token.character - 1, 0);
+    const typed = token.text.slice(0, Math.min(typedLength, token.text.length));
+    if (typed && !typed.startsWith('.')) return null;
+    const slash = typed.lastIndexOf('/');
+    const dirPart = typed ? typed.slice(0, slash + 1) : './';
+    const prefix = typed ? typed.slice(slash + 1) : '';
+    const directory = path.resolve(path.dirname(file), dirPart);
+    let entries;
+    try {
+      entries = fs.readdirSync(directory, { withFileTypes: true });
+    } catch {
+      return null;
+    }
+    const range = {
+      start: { line: token.line, character: token.character + 1 },
+      end: { line: token.endLine, character: token.endCharacter - 1 },
+    };
+    const items = [];
+    for (const entry of entries) {
+      if (!entry.name.startsWith(prefix)) continue;
+      if (entry.isDirectory()) {
+        items.push({
+          label: dirPart + entry.name + '/',
+          kind: 19,
+          detail: 'folder',
+          sortText: `0${entry.name}`,
+          textEdit: { range, newText: dirPart + entry.name + '/' },
+        });
+        continue;
+      }
+      if (!entry.name.endsWith('.tdm')) continue;
+      items.push({
+        label: dirPart + entry.name,
+        kind: 17,
+        detail: 'tandem module',
+        sortText: `1${entry.name}`,
+        textEdit: { range, newText: dirPart + entry.name },
+      });
+    }
+    items.sort((a, b) => (a.sortText < b.sortText ? -1 : a.sortText > b.sortText ? 1 : 0));
+    return { isIncomplete: false, items };
+  }
+
   completions(params) {
     const uri = params && params.textDocument ? params.textDocument.uri : null;
     const position = params && params.position ? params.position : null;
