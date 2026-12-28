@@ -800,6 +800,62 @@ function signatureParameters(signature) {
   return parameters;
 }
 
+// The fields, methods and enum members declared in a type's body.
+function typeMembers(analysis, name) {
+  const declaration = analysis.declarations.find(
+    (d) =>
+      d.name === name &&
+      (d.kind === 'class' || d.kind === 'interface' || d.kind === 'enum')
+  );
+  if (!declaration) return null;
+  const tokens = analysis.tokens;
+  const index = tokens.indexOf(declaration.token);
+  if (index === -1) return null;
+  let open = index;
+  while (
+    open < tokens.length &&
+    !(tokens[open].type === 'punct' && tokens[open].text === '{')
+  ) {
+    open++;
+  }
+  if (open >= tokens.length) return null;
+  const members = [];
+  let depth = 0;
+  for (let k = open; k < tokens.length; k++) {
+    const token = tokens[k];
+    if (token.type === 'punct') {
+      if (token.text === '{' || token.text === '(' || token.text === '[') depth++;
+      else if (token.text === '}' || token.text === ')' || token.text === ']') {
+        depth--;
+        if (depth === 0) break;
+        continue;
+      }
+    }
+    if (depth !== 1 || token.type !== 'identifier') continue;
+    const next = tokens[k + 1];
+    if (!next) continue;
+    if (next.type !== 'punct') continue;
+    const after = tokens[k + 2];
+    if (next.text === ':') members.push({ name: token.text, kind: 'field' });
+    else if (
+      next.text === '?' &&
+      after &&
+      after.type === 'punct' &&
+      after.text === ':'
+    ) {
+      members.push({ name: token.text, kind: 'field' });
+    } else if (next.text === '(' || next.text === '<') {
+      members.push({ name: token.text, kind: 'method' });
+    } else if (
+      declaration.kind === 'enum' &&
+      (next.text === '=' || next.text === ',')
+    ) {
+      members.push({ name: token.text, kind: 'enum' });
+    }
+  }
+  return { declaration, members };
+}
+
 function callAtPosition(analysis, position) {
   const { tokens, starts } = analysis;
   const offset = offsetAt(starts, position.line, position.character);
@@ -967,7 +1023,7 @@ class Server {
               definitionProvider: true,
               referencesProvider: true,
               documentHighlightProvider: true,
-              completionProvider: true,
+              completionProvider: { triggerCharacters: ['.'] },
               documentLinkProvider: { resolveProvider: false },
               renameProvider: { prepareProvider: true },
               documentSymbolProvider: true,
@@ -1393,6 +1449,61 @@ class Server {
     return links;
   }
 
+  // Completions after a dot: the members of the receiver's type.
+  memberCompletions(uri, analysis, position, cache, match) {
+    const receiverToken = tokenAtPosition(analysis.tokens, {
+      line: position.line,
+      character: match.index,
+    });
+    if (!receiverToken || receiverToken.type !== 'identifier') return null;
+    const found = this.resolveSymbol(uri, analysis, receiverToken, cache);
+    if (!found) return null;
+    let typeName = null;
+    if (
+      found.kind === 'class' ||
+      found.kind === 'interface' ||
+      found.kind === 'enum'
+    ) {
+      typeName = found.name;
+    } else if (typeof found.signature === 'string') {
+      const annotated = /:\s*([A-Za-z_$][A-Za-z0-9_$.]*)/.exec(found.signature);
+      if (annotated) typeName = annotated[1];
+      else {
+        const constructed = /new\s+([A-Za-z_$][A-Za-z0-9_$.]*)/.exec(
+          found.signature
+        );
+        if (constructed) typeName = constructed[1];
+      }
+    }
+    if (!typeName) return null;
+    typeName = typeName.split('.').pop();
+    const prefix = match[2] || '';
+    let members = typeMembers(analysis, typeName);
+    if (!members) {
+      const imported = analysis.imports.get(typeName);
+      if (imported) {
+        const target = this.resolveSymbol(uri, analysis, imported.token, cache);
+        if (target && target.uri) {
+          const text = this.documentText(target.uri);
+          if (text !== null) {
+            members = typeMembers(analyzeDocument(text), typeName);
+          }
+        }
+      }
+    }
+    if (!members) return null;
+    const items = [];
+    for (const member of members.members) {
+      if (prefix && !member.name.startsWith(prefix)) continue;
+      items.push({
+        label: member.name,
+        kind: member.kind === 'method' ? 2 : member.kind === 'enum' ? 20 : 5,
+        detail: `${typeName} ${member.kind}`,
+      });
+    }
+    return items;
+  }
+
   completions(params) {
     const uri = params && params.textDocument ? params.textDocument.uri : null;
     const position = params && params.position ? params.position : null;
@@ -1401,6 +1512,15 @@ class Server {
     if (text === null) return null;
     const analysis = analyzeDocument(text);
     const cache = new Map();
+    const memberLine = text.split('\n')[position.line] || '';
+    const memberBefore = memberLine.slice(0, position.character);
+    const member = /([A-Za-z_$][A-Za-z0-9_$]*)\.([A-Za-z_$][A-Za-z0-9_$]*)?$/.exec(
+      memberBefore
+    );
+    if (member) {
+      const items = this.memberCompletions(uri, analysis, position, cache, member);
+      if (items) return { isIncomplete: false, items };
+    }
     const enclosing = analysis.functions.filter(
       (fn) => position.line >= fn.startLine && position.line <= fn.endLine
     );

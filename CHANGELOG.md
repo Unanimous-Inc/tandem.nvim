@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `tdm-lsp` completes the members of a type after a `.`: the fields and methods
+  of a class or interface and an enum's members, with their completion kinds.
+  The receiver's type comes from a `let`/`const` or parameter annotation, a
+  `new Type(...)`, or a class name used directly, and the type may be declared
+  in the current file or imported from another. The name after the dot filters
+  the list, and `completionProvider` now declares `.` as a trigger character.
 - `tdm-lsp` advertises `workspaceSymbolProvider` and answers `workspace/symbol`
   with every top-level declaration in the workspace's `.tdm` files: a name,
   its symbol kind and its location. The query filters the names
