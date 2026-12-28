@@ -1518,7 +1518,9 @@ class Server {
     const analysis = analyzeDocument(text);
     const token = tokenAtPosition(analysis.tokens, position);
     if (!token) return null;
-    const found = this.resolveSymbol(uri, analysis, token);
+    const found =
+      this.resolveSymbol(uri, analysis, token) ||
+      this.memberSymbol(uri, analysis, token, undefined, text);
     if (!found) return null;
     const value =
       '```tandem\n' +
