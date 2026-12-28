@@ -3647,6 +3647,33 @@ local IMPORT_EXPORTS_LIB = {
     end)
   end)
 
+  h.it('reports a parameter declaration and its use as parameter tokens', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number {',
+        '  return a + b;',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/semanticTokens/full', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'semanticTokens request failed: ' .. vim.inspect(response))
+      local tokens = decode_semantic_tokens(response.result.data)
+      local declaration = semantic_token(tokens, 0, 7)
+      h.ok(declaration, 'expected the parameter declaration token: ' .. vim.inspect(tokens))
+      h.equal(declaration.type, 'parameter')
+      h.equal(declaration.modifiers, 1)
+      local use = semantic_token(tokens, 1, 9)
+      h.ok(use, 'expected the parameter use token: ' .. vim.inspect(tokens))
+      h.equal(use.type, 'parameter')
+      h.equal(use.modifiers, 0)
+      stop(client_id)
+    end)
+  end)
+
   h.it('lists the folders an import source string can reach', function()
     helpers.with_tempdir(function(dir)
       vim.env.TANDEM_BIN = fake_tandem(dir)
