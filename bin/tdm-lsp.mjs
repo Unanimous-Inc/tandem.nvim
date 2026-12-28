@@ -814,6 +814,32 @@ const COMPLETION_KINDS = {
   parameter: 6,
 };
 
+const SEMANTIC_TOKEN_TYPES = [
+  'namespace',
+  'class',
+  'enum',
+  'interface',
+  'type',
+  'function',
+  'property',
+  'parameter',
+  'variable',
+];
+
+const SEMANTIC_TOKEN_MODIFIERS = ['declaration', 'readonly'];
+
+const SEMANTIC_DECLARATION_KINDS = {
+  function: 'function',
+  extern: 'function',
+  class: 'class',
+  interface: 'interface',
+  enum: 'enum',
+  type: 'type',
+  let: 'variable',
+  const: 'variable',
+  parameter: 'parameter',
+};
+
 const KEYWORDS = [
   'abstract',
   'as',
@@ -1287,6 +1313,13 @@ class Server {
               documentSymbolProvider: true,
               signatureHelpProvider: { triggerCharacters: ['(', ','] },
               inlayHintProvider: true,
+              semanticTokensProvider: {
+                legend: {
+                  tokenTypes: SEMANTIC_TOKEN_TYPES,
+                  tokenModifiers: SEMANTIC_TOKEN_MODIFIERS,
+                },
+                full: true,
+              },
               workspaceSymbolProvider: true,
             },
           },
@@ -1419,6 +1452,10 @@ class Server {
       }
       case 'textDocument/inlayHint': {
         this.send({ id, result: this.inlayHints(params) });
+        return;
+      }
+      case 'textDocument/semanticTokens/full': {
+        this.send({ id, result: this.semanticTokens(params) });
         return;
       }
       default:
@@ -2137,6 +2174,58 @@ class Server {
         a.range.start.character - b.range.start.character
     );
     return highlights;
+  }
+
+  // Semantic tokens for identifiers: a declaration's name, a name that
+  // resolves to one, a member after a dot and a namespace import.
+  semanticTokens(params) {
+    const uri = params && params.textDocument ? params.textDocument.uri : null;
+    if (!uri) return null;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const cache = new Map();
+    const declared = new Map(analysis.declarations.map((d) => [d.token, d]));
+    const data = [];
+    let line = 0;
+    let character = 0;
+    for (let index = 0; index < analysis.tokens.length; index++) {
+      const token = analysis.tokens[index];
+      if (token.type !== 'identifier' || token.line !== token.endLine) continue;
+      let type = null;
+      let modifiers = 0;
+      const declaration = declared.get(token);
+      if (declaration) {
+        type = SEMANTIC_DECLARATION_KINDS[declaration.kind] || null;
+        modifiers |= 1;
+        if (declaration.kind === 'const') modifiers |= 2;
+      } else {
+        const before = analysis.tokens[index - 1];
+        const imported = analysis.imports.get(token.text);
+        if (before && before.type === 'punct' && before.text === '.') {
+          type = 'property';
+        } else if (imported && imported.kind === 'namespace') {
+          type = 'namespace';
+        } else {
+          const found = this.resolveSymbol(uri, analysis, token, cache);
+          if (found) type = SEMANTIC_DECLARATION_KINDS[found.kind] || null;
+        }
+      }
+      const typeIndex = type === null ? -1 : SEMANTIC_TOKEN_TYPES.indexOf(type);
+      const length = token.endCharacter - token.character;
+      if (typeIndex < 0 || length <= 0) continue;
+      const deltaLine = token.line - line;
+      data.push(
+        deltaLine,
+        deltaLine === 0 ? token.character - character : token.character,
+        length,
+        typeIndex,
+        modifiers
+      );
+      line = token.line;
+      character = token.character;
+    }
+    return { data };
   }
 
   documentLinks(params) {

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `tdm-lsp` advertises `semanticTokensProvider` and answers
+  `textDocument/semanticTokens/full`: every identifier in the document is
+  classified as the declaration it names (function, class, interface, enum,
+  type, parameter or variable), the declaration's own name carries the
+  `declaration` modifier, a `const` is a `readonly` variable, a member after a
+  `.` is a property, a namespace import is a namespace, and a name the server
+  cannot resolve is left out. The legend names nine token types and two
+  modifiers.
 - `tdm-lsp` completes the names an imported module exports inside an import's
   braces: the exported functions, classes, interfaces, enums, types and
   bindings of the file the import names (a directory index included), each with

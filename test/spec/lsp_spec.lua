@@ -169,6 +169,46 @@ local function stop(client_id)
   vim.env.TANDEM_BIN = nil
 end
 
+local SEMANTIC_TOKEN_TYPES = {
+  'namespace',
+  'class',
+  'enum',
+  'interface',
+  'type',
+  'function',
+  'property',
+  'parameter',
+  'variable',
+}
+
+local function decode_semantic_tokens(data)
+  local tokens = {}
+  local line, character = 0, 0
+  for i = 1, #data, 5 do
+    local delta_line = data[i]
+    local delta_start = data[i + 1]
+    line = line + delta_line
+    character = delta_line == 0 and character + delta_start or delta_start
+    table.insert(tokens, {
+      line = line,
+      character = character,
+      length = data[i + 2],
+      type = SEMANTIC_TOKEN_TYPES[data[i + 3] + 1],
+      modifiers = data[i + 4],
+    })
+  end
+  return tokens
+end
+
+local function semantic_token(tokens, line, character)
+  for _, token in ipairs(tokens) do
+    if token.line == line and token.character == character then
+      return token
+    end
+  end
+  return nil
+end
+
 h.describe('tdm-lsp', function()
   h.it('publishes check errors and lint warnings without duplicating the error', function()
     helpers.with_tempdir(function(dir)
@@ -3552,6 +3592,194 @@ local IMPORT_EXPORTS_LIB = {
       h.equal(#items, 1, 'expected the index export, got ' .. vim.inspect(items))
       h.equal(items[1].label, 'helper')
       h.equal(items[1].kind, 3)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('advertises semanticTokensProvider with a legend', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', { 'fn main(): void {}' })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local advertised = helpers.wait_for(function()
+        return client.server_capabilities.semanticTokensProvider ~= nil
+      end, TIMEOUT)
+      h.ok(advertised, 'tdm-lsp did not advertise semanticTokensProvider')
+      local provider = client.server_capabilities.semanticTokensProvider
+      h.equal(provider.full, true)
+      h.equal(provider.legend.tokenTypes[6], 'function')
+      h.equal(provider.legend.tokenTypes[8], 'parameter')
+      h.equal(provider.legend.tokenModifiers[1], 'declaration')
+      h.equal(provider.legend.tokenModifiers[2], 'readonly')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('reports a function declaration and its call as function tokens', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number {',
+        '  return a + b;',
+        '}',
+        'fn main(): void {',
+        '  add(1, 2);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/semanticTokens/full', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'semanticTokens request failed: ' .. vim.inspect(response))
+      local tokens = decode_semantic_tokens(response.result.data)
+      local declaration = semantic_token(tokens, 0, 3)
+      h.ok(declaration, 'expected the function declaration token: ' .. vim.inspect(tokens))
+      h.equal(declaration.type, 'function')
+      h.equal(declaration.length, 3)
+      h.equal(declaration.modifiers, 1)
+      local call = semantic_token(tokens, 4, 2)
+      h.ok(call, 'expected the call token: ' .. vim.inspect(tokens))
+      h.equal(call.type, 'function')
+      h.equal(call.modifiers, 0)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('reports a parameter declaration and its use as parameter tokens', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn add(a: number, b: number): number {',
+        '  return a + b;',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/semanticTokens/full', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'semanticTokens request failed: ' .. vim.inspect(response))
+      local tokens = decode_semantic_tokens(response.result.data)
+      local declaration = semantic_token(tokens, 0, 7)
+      h.ok(declaration, 'expected the parameter declaration token: ' .. vim.inspect(tokens))
+      h.equal(declaration.type, 'parameter')
+      h.equal(declaration.modifiers, 1)
+      local use = semantic_token(tokens, 1, 9)
+      h.ok(use, 'expected the parameter use token: ' .. vim.inspect(tokens))
+      h.equal(use.type, 'parameter')
+      h.equal(use.modifiers, 0)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('reports a class, its type uses and a member after a dot', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'class Vec {',
+        '  add(o: Vec): Vec { return this; }',
+        '}',
+        'const v: Vec = new Vec();',
+        'println(v.add(v));',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/semanticTokens/full', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'semanticTokens request failed: ' .. vim.inspect(response))
+      local tokens = decode_semantic_tokens(response.result.data)
+      local declaration = semantic_token(tokens, 0, 6)
+      h.ok(declaration, 'expected the class declaration token: ' .. vim.inspect(tokens))
+      h.equal(declaration.type, 'class')
+      h.equal(declaration.modifiers, 1)
+      local annotation = semantic_token(tokens, 3, 9)
+      h.ok(annotation, 'expected the type annotation token: ' .. vim.inspect(tokens))
+      h.equal(annotation.type, 'class')
+      h.equal(annotation.modifiers, 0)
+      local constructed = semantic_token(tokens, 3, 19)
+      h.ok(constructed, 'expected the constructed type token: ' .. vim.inspect(tokens))
+      h.equal(constructed.type, 'class')
+      local member = semantic_token(tokens, 4, 10)
+      h.ok(member, 'expected the member token: ' .. vim.inspect(tokens))
+      h.equal(member.type, 'property')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('reports a const declaration as a readonly variable', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'const PI: number = 3.14;',
+        'println(PI);',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/semanticTokens/full', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'semanticTokens request failed: ' .. vim.inspect(response))
+      local tokens = decode_semantic_tokens(response.result.data)
+      local declaration = semantic_token(tokens, 0, 6)
+      h.ok(declaration, 'expected the const declaration token: ' .. vim.inspect(tokens))
+      h.equal(declaration.type, 'variable')
+      h.equal(declaration.modifiers, 3)
+      local use = semantic_token(tokens, 1, 8)
+      h.ok(use, 'expected the const use token: ' .. vim.inspect(tokens))
+      h.equal(use.type, 'variable')
+      h.equal(use.modifiers, 0)
+      stop(client_id)
+    end)
+  end)
+
+  h.it('reports a namespace import as a namespace token', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(): number { return 0; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'import * as geo from "./lib/geometry.tdm";',
+        'fn main(): void {',
+        '  geo.area();',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/semanticTokens/full', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'semanticTokens request failed: ' .. vim.inspect(response))
+      local tokens = decode_semantic_tokens(response.result.data)
+      local binding = semantic_token(tokens, 0, 12)
+      h.ok(binding, 'expected the namespace binding token: ' .. vim.inspect(tokens))
+      h.equal(binding.type, 'namespace')
+      local use = semantic_token(tokens, 2, 2)
+      h.ok(use, 'expected the namespace use token: ' .. vim.inspect(tokens))
+      h.equal(use.type, 'namespace')
+      stop(client_id)
+    end)
+  end)
+
+  h.it('reports no token for a name it cannot resolve', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void {',
+        '  println(missing);',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/semanticTokens/full', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'semanticTokens request failed: ' .. vim.inspect(response))
+      local tokens = decode_semantic_tokens(response.result.data)
+      h.equal(semantic_token(tokens, 1, 10), nil, 'expected no token for missing: ' .. vim.inspect(tokens))
       stop(client_id)
     end)
   end)
