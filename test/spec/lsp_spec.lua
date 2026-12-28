@@ -3530,6 +3530,26 @@ h.describe('tdm-lsp', function()
     end)
   end)
 
+  h.it('lists no import paths inside a string that is not an import source', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', { 'export class Circle {}' })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'println("./lib/geometry.tdm");',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 0, character = 15 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      for _, item in ipairs(response.result.items) do
+        h.ok(item.kind ~= 17 and item.kind ~= 19, 'a path completion leaked outside an import: ' .. vim.inspect(item))
+      end
+      stop(client_id)
+    end)
+  end)
 end)
 
 
