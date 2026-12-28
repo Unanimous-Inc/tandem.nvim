@@ -3682,6 +3682,36 @@ h.describe('tdm-lsp type hierarchy', function()
       stop(client_id)
     end)
   end)
+
+  h.it('lists the classes that extend a base class, and nothing below a leaf', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', SAMPLE_TYPES)
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local base = client:request_sync('textDocument/prepareTypeHierarchy', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 4, character = 6 },
+      }, TIMEOUT, buf)
+      h.ok(base ~= nil and base.err == nil, 'prepare on the base class failed')
+      local below = client:request_sync('typeHierarchy/subtypes', {
+        item = base.result[1],
+      }, TIMEOUT, buf)
+      h.ok(below ~= nil and below.err == nil, 'subtypes of the base failed: ' .. vim.inspect(below))
+      h.equal(vim.inspect(names(below.result)), vim.inspect({ 'Square' }))
+
+      local square = client:request_sync('textDocument/prepareTypeHierarchy', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 7, character = 6 },
+      }, TIMEOUT, buf)
+      local leaf = client:request_sync('typeHierarchy/subtypes', {
+        item = square.result[1],
+      }, TIMEOUT, buf)
+      h.ok(leaf ~= nil and leaf.err == nil, 'subtypes of a leaf failed: ' .. vim.inspect(leaf))
+      h.equal(leaf.result, nil, 'a class nobody extends has no subtypes')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
