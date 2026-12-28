@@ -1202,6 +1202,10 @@ class Server {
         this.send({ id, result: this.typeDefinition(params) });
         return;
       }
+      case 'textDocument/implementation': {
+        this.send({ id, result: this.implementations(params) });
+        return;
+      }
       case 'textDocument/references': {
         this.send({ id, result: this.references(params) });
         return;
@@ -1440,6 +1444,44 @@ class Server {
         end: { line: found.token.endLine, character: found.token.endCharacter },
       },
     };
+  }
+
+  // `textDocument/implementation`: the classes that implement the interface
+  // under the cursor, or each implementing class's member of the same name
+  // when the cursor is on an interface member.
+  implementations(params) {
+    const uri = params && params.textDocument ? params.textDocument.uri : null;
+    const position = params && params.position ? params.position : null;
+    if (!uri || !position) return null;
+    const text = this.documentText(uri);
+    if (text === null) return null;
+    const analysis = analyzeDocument(text);
+    const tokens = analysis.tokens;
+    const token = tokenAtPosition(tokens, position);
+    if (!token || token.type !== 'identifier') return null;
+    const index = tokens.indexOf(token);
+    const enclosing = enclosingTypeDeclaration(analysis, index);
+    if (!enclosing || enclosing.declaration.kind !== 'interface') return null;
+    const interfaceName = enclosing.declaration.name;
+    const methodName =
+      enclosing.declaration.token === token ? null : token.text;
+    const locations = [];
+    for (const declaration of analysis.declarations) {
+      if (declaration.kind !== 'class') continue;
+      if (!implementsInterface(analysis, declaration, interfaceName)) continue;
+      const target = methodName
+        ? memberToken(analysis, declaration, methodName)
+        : declaration.token;
+      if (!target) continue;
+      locations.push({
+        uri,
+        range: {
+          start: { line: target.line, character: target.character },
+          end: { line: target.endLine, character: target.endCharacter },
+        },
+      });
+    }
+    return locations.length > 0 ? locations : null;
   }
 
   // The declaration of the type a symbol names.
