@@ -56,6 +56,16 @@ end
 create_output_command('TandemIr', tandem.ir, 'Print the LLVM IR for the current Tandem file')
 create_output_command('TandemAsm', tandem.asm, 'Print the assembly for the current Tandem file')
 
+vim.api.nvim_create_user_command('TandemPkg', function(opts)
+  local out, err = tandem.pkg(0, opts.fargs)
+  if not out then
+    vim.notify(err, vim.log.levels.ERROR)
+    if #vim.fn.getqflist() > 0 then
+      vim.cmd('copen')
+    end
+  end
+end, { nargs = '*', desc = 'Show the package load order for the current Tandem file' })
+
 local function create_lsp_command(name, fn, desc)
   vim.api.nvim_create_user_command(name, function()
     local id, err = fn(0)

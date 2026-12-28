@@ -71,6 +71,12 @@
   next to the three synced ones.
 - tests for the ranges of every capture, for the mappings in visual and
   operator-pending mode, and for the option that removes them.
+- `:TandemPkg [args...]` resolves the current file's package directory (nearest
+  ancestor with a `package.tdm`, else the file's directory) with `tandem pkg`.
+  On success the load order opens in a scratch buffer (`filetype=tandem-pkg`);
+  on failure the `file:line: message` errors go into quickfix under
+  `TandemPkg` and the quickfix window opens. A missing/non-executable compiler
+  is reported before the compiler runs.
 - `tdm-lsp` advertises `workspaceSymbolProvider` and answers `workspace/symbol`
   with every top-level declaration in the workspace's `.tdm` files: a name,
   its symbol kind and its location. The query filters the names
