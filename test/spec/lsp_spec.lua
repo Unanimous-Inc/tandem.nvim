@@ -2611,6 +2611,28 @@ h.describe('tdm-lsp', function()
       stop(client_id)
     end)
   end)
+
+  h.it('filters workspace symbols by the query', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      helpers.write(dir .. '/lib/geometry.tdm', {
+        'export fn area(r: number): number { return r * r; }',
+        'export fn perimeter(r: number): number { return r * 2; }',
+      })
+      local path = helpers.write(dir .. '/app.tdm', {
+        'fn main(): void {}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('workspace/symbol', {
+        query = 'ARE',
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'workspace/symbol request failed: ' .. vim.inspect(response))
+      h.equal(#response.result, 1, 'expected only area, got ' .. vim.inspect(response.result))
+      h.equal(response.result[1].name, 'area')
+      stop(client_id)
+    end)
+  end)
 end)
 
 h.run()
