@@ -4231,4 +4231,25 @@ h.describe('tdm-lsp type hierarchy', function()
   end)
 end)
 
+h.describe('tdm-lsp rename file operations', function()
+  h.it('advertises the rename file operation', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', SAMPLE)
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local advertised = helpers.wait_for(function()
+        return client.server_capabilities.workspace ~= nil
+          and client.server_capabilities.workspace.fileOperations ~= nil
+          and client.server_capabilities.workspace.fileOperations.willRename ~= nil
+      end, TIMEOUT)
+      h.ok(advertised, 'tdm-lsp did not advertise workspace.fileOperations.willRename')
+      local filters = client.server_capabilities.workspace.fileOperations.willRename.filters or {}
+      local glob = filters[1] and filters[1].pattern and filters[1].pattern.glob
+      h.equal(glob, '**/*.tdm')
+      stop(client_id)
+    end)
+  end)
+end)
+
 h.run()
