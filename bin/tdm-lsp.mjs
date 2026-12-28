@@ -2226,6 +2226,7 @@ class Server {
     for (let i = 0; i < fromIndex; i++) {
       const t = tokens[i];
       if (t.line !== position.line || t.type !== 'punct') continue;
+      if (t.endCharacter > position.character) continue;
       if (t.text === '{') open = t;
       if (t.text === '}' && open) open = null;
     }
