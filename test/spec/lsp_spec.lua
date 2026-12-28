@@ -2764,6 +2764,33 @@ h.describe('tdm-lsp', function()
     end)
   end)
 
+  h.it('filters member completions by the prefix after the dot', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'class Vec {',
+        '  x: number;',
+        '  add(o: Vec): Vec { return this; }',
+        '}',
+        'fn main(): void {',
+        '  const v: Vec = new Vec();',
+        '  v.a',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 6, character = 5 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local items = response.result.items
+      h.equal(#items, 1, 'expected only the matching member, got ' .. vim.inspect(items))
+      h.equal(items[1].label, 'add')
+      stop(client_id)
+    end)
+  end)
+
 end)
 
 h.run()
