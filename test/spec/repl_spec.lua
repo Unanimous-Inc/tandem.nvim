@@ -1,0 +1,70 @@
+local h = require('test.harness')
+local helpers = require('test.helpers')
+
+local function with_config(fn)
+  local tandem = require('tandem')
+  local saved = vim.deepcopy(tandem.config)
+  local ok, err = xpcall(fn, debug.traceback)
+  tandem.config = saved
+  tandem.repl_stop()
+  if not ok then
+    error(err, 0)
+  end
+end
+
+-- A stand-in for `tandem repl`: echo every line the terminal sends it, prefixed
+-- with `> `, so a spec can see the line reached the process.
+local function fake_repl(dir)
+  return helpers.executable(
+    dir .. '/tandem',
+    '#!/bin/sh\nwhile IFS= read -r line; do\n  echo "> $line"\ndone\n'
+  )
+end
+
+local function terminal_text(buf)
+  return table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
+end
+
+local function wait_for_text(buf, needle)
+  return helpers.wait_for(function()
+    return terminal_text(buf):find(needle, 1, true) ~= nil
+  end, 5000)
+end
+
+local function terminal_buffers()
+  local found = {}
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_valid(buf) and vim.bo[buf].buftype == 'terminal' then
+      found[#found + 1] = buf
+    end
+  end
+  return found
+end
+
+local function package_dir(dir)
+  helpers.write(dir .. '/package.tdm', {
+    'name = "geometry"',
+    'entry = "src/main.tdm"',
+    'deps = []',
+  })
+  return helpers.write(dir .. '/src/app.tdm', { 'const a = 1;', 'a + 2' })
+end
+
+h.describe('tandem repl', function()
+  h.it('builds a tandem repl command for the package directory', function()
+    with_config(function()
+      helpers.with_tempdir(function(dir)
+        local tandem = require('tandem')
+        local compiler = fake_repl(dir)
+        tandem.config.compiler = compiler
+        local path = package_dir(dir)
+        local buf = helpers.open(path)
+        local command, cwd = tandem.repl_command(buf)
+        h.equal(command, { compiler, 'repl' })
+        h.equal(cwd, dir)
+      end)
+    end)
+  end)
+end)
+
+h.run()
