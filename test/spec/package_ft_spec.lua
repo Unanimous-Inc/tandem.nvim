@@ -40,6 +40,13 @@ h.describe('package.tdm filetype', function()
       h.equal(vim.bo[buf].filetype, 'tandem-package')
     end)
   end)
+
+  h.it('keeps a Tandem source file on the tdm filetype', function()
+    helpers.with_tempdir(function(dir)
+      local buf = helpers.open(source(dir))
+      h.equal(vim.bo[buf].filetype, 'tdm')
+    end)
+  end)
 end)
 
 h.run()
