@@ -2703,6 +2703,40 @@ h.describe('tdm-lsp', function()
     end)
   end)
 
+  h.it('completes the fields and methods of a class after a dot', function()
+    helpers.with_tempdir(function(dir)
+      vim.env.TANDEM_BIN = fake_tandem(dir)
+      local path = helpers.write(dir .. '/app.tdm', {
+        'class Vec {',
+        '  x: number;',
+        '  y: number;',
+        '  add(o: Vec): Vec { return this; }',
+        '}',
+        'fn main(): void {',
+        '  const v: Vec = new Vec();',
+        '  v.',
+        '}',
+      })
+      local buf, client_id = start(dir, path)
+      local client = vim.lsp.get_client_by_id(client_id)
+      local response = client:request_sync('textDocument/completion', {
+        textDocument = { uri = vim.uri_from_bufnr(buf) },
+        position = { line = 7, character = 4 },
+      }, TIMEOUT, buf)
+      h.ok(response ~= nil and response.err == nil, 'completion request failed: ' .. vim.inspect(response))
+      local items = response.result.items
+      h.equal(#items, 3, 'expected the three members, got ' .. vim.inspect(items))
+      local x = completion_item(items, 'x')
+      h.ok(x ~= nil, 'expected the field x')
+      h.equal(x.kind, 5)
+      h.equal(completion_item(items, 'y').kind, 5)
+      local add = completion_item(items, 'add')
+      h.ok(add ~= nil, 'expected the method add')
+      h.equal(add.kind, 2)
+      stop(client_id)
+    end)
+  end)
+
 end)
 
 h.run()
