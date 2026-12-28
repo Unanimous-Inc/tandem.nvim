@@ -109,7 +109,6 @@ h.describe('package.tdm filetype', function()
       end)
     end)
   end)
-
 end)
 
 h.run()
