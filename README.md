@@ -99,7 +99,7 @@ queries and starts tree-sitter itself.
 | Formatting | `gq`, `:TandemFormat` (with an optional range), and `format_on_save` when you ask for it |
 | Diagnostics | `tdm-lsp` over stdio: `tandem check` errors and `tandem lint` warnings, refreshed on every open document when a watched `.tdm` file changes; `:TandemCheck` and `:TandemLint` run them into quickfix |
 | Build | `:TandemBuild [args...]` compiles the current saved `.tdm` file with `tandem build`, passing arguments before the file and streaming output into quickfix |
-| Compiler output | `:TandemIr [args...]` and `:TandemAsm [args...]` print the LLVM IR or assembly for the current saved `.tdm` file in a scratch buffer |
+| Compiler output | `:TandemIr [args...]` and `:TandemAsm [args...]` print the IR (the own IR for a core-tier program; LLVM IR otherwise) or assembly for the current saved `.tdm` file in a scratch buffer |
 | Packages | `:TandemPkg [args...]` resolves the current file's `package.tdm` with `tandem pkg` and shows the load order in a scratch buffer, or the package errors in quickfix |
 | REPL | `:TandemRepl` opens `tandem repl` in a terminal split; `:TandemReplSend` sends the current line or a range to the session and `:TandemReplStop` ends it |
 | Code actions | `tdm-lsp` quick fixes: rename an unused binding to `_name`, insert a missing `;` at the end of the previous line |

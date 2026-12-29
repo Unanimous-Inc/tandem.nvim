@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- the README describes `:TandemIr` as `tandem ir` now behaves: the own IR for
+  a core-tier program and LLVM IR otherwise, not LLVM IR alone
 - `tdm-lsp` advertises `workspace.fileOperations.willRename` and answers
   `workspace/willRenameFiles`: when a `.tdm` file is renamed or moved, every
   import source string in the workspace that resolved to the old path is
